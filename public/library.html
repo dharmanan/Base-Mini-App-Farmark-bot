@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Library - Bookmark</title>
+    <!-- v2.1: Fixed data mapping and API response format -->
+    <!-- CSP to allow WalletConnect and Farcaster -->
+    <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' https://farmark.vercel.app; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://esm.sh; connect-src 'self' https://farmark.vercel.app https://hub.pinata.cloud https://api.neynar.com https://warpcast.com https://client.warpcast.com https://relay.walletconnect.com https://api.walletconnect.com https://explorer-api.walletconnect.com wss://relay.walletconnect.com https://farcaster.xyz https://client.farcaster.xyz https://wrpcd.net https://*.wrpcd.net https://esm.sh https://*.esm.sh; img-src 'self' data: https://* http://*; style-src 'self' 'unsafe-inline'; font-src 'self';">
+    <!-- Farcaster SDK for frame context -->
+    <style>
+        :root {
+            --primary: #855DCD;
+            --primary-dark: #6442a3;
+            --secondary: #9F85FF;
+            --accent: #FFD700;
+            --bg-gradient: linear-gradient(135deg, #1a1b26 0%, #2a2b3d 100%);
+            --glass-bg: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --text-main: #ffffff;
+            --text-muted: rgba(255, 255, 255, 0.7);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html {
+            background-color: #000;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-gradient);
+            color: var(--text-main);
+            min-height: 100vh;
+            overflow-x: hidden;
+            overscroll-behavior-y: none;
+        }
+
+        /* Background Animation */
+        .container {
+            position: relative;
+            width: 100%;
+            min-height: 100vh;
+            --c: #09f;
+            background-color: #000;
+            background-image: radial-gradient(4px 100px at 0px 235px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 235px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 117.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 252px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 252px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 126px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 150px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 150px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 75px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 253px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 253px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 126.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 204px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 204px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 102px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 134px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 134px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 67px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 179px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 179px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 89.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 299px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 299px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 149.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 215px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 215px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 107.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 281px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 281px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 140.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 158px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 158px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 79px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 210px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 210px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 105px, var(--c) 100%, #0000 150%);
+            background-size:
+                300px 235px,
+                300px 235px,
+                300px 235px,
+                300px 252px,
+                300px 252px,
+                300px 252px,
+                300px 150px,
+                300px 150px,
+                300px 150px,
+                300px 253px,
+                300px 253px,
+                300px 253px,
+                300px 204px,
+                300px 204px,
+                300px 204px,
+                300px 134px,
+                300px 134px,
+                300px 134px,
+                300px 179px,
+                300px 179px,
+                300px 179px,
+                300px 299px,
+                300px 299px,
+                300px 299px,
+                300px 215px,
+                300px 215px,
+                300px 215px,
+                300px 281px,
+                300px 281px,
+                300px 281px,
+                300px 158px,
+                300px 158px,
+                300px 158px,
+                300px 210px,
+                300px 210px,
+                300px 210px;
+            animation: hi 150s linear infinite;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        .container::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            background-image: radial-gradient(
+                circle at 50% 50%,
+                #0000 0,
+                #0000 2px,
+                hsl(0 0 4%) 2px
+            );
+            background-size: 8px 8px;
+            --f: blur(1em) brightness(6);
+            animation: hii 10s linear infinite;
+            pointer-events: none;
+        }
+
+        @keyframes hii {
+            0% { backdrop-filter: var(--f) hue-rotate(0deg); }
+            to { backdrop-filter: var(--f) hue-rotate(360deg); }
+        }
+
+        @keyframes hi {
+            0% { background-position: 0px 220px, 3px 220px, 151.5px 337.5px, 25px 24px, 28px 24px, 176.5px 150px, 50px 16px, 53px 16px, 201.5px 91px, 75px 224px, 78px 224px, 226.5px 350.5px, 100px 19px, 103px 19px, 251.5px 121px, 125px 120px, 128px 120px, 276.5px 187px, 150px 31px, 153px 31px, 301.5px 120.5px, 175px 235px, 178px 235px, 326.5px 384.5px, 200px 121px, 203px 121px, 351.5px 228.5px, 225px 224px, 228px 224px, 376.5px 364.5px, 250px 26px, 253px 26px, 401.5px 105px, 275px 75px, 278px 75px, 426.5px 180px; }
+            to { background-position: 0px 6800px, 3px 6800px, 151.5px 6917.5px, 25px 13632px, 28px 13632px, 176.5px 13758px, 50px 5416px, 53px 5416px, 201.5px 5491px, 75px 17175px, 78px 17175px, 226.5px 17301.5px, 100px 5119px, 103px 5119px, 251.5px 5221px, 125px 8428px, 128px 8428px, 276.5px 8495px, 150px 9876px, 153px 9876px, 301.5px 9965.5px, 175px 13391px, 178px 13391px, 326.5px 13540.5px, 200px 14741px, 203px 14741px, 351.5px 14848.5px, 225px 18770px, 228px 18770px, 376.5px 18910.5px, 250px 5082px, 253px 5082px, 401.5px 5161px, 275px 6375px, 278px 6375px, 426.5px 6480px; }
+        }
+
+        .library-container {
+            max-width: 800px;
+            width: 100%;
+            margin: 0 auto;
+            background: rgba(26, 27, 38, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 24px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            position: relative;
+            z-index: 10;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--glass-border);
+        }
+
+        h1 {
+            color: var(--text-main);
+            font-size: 28px;
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            font-size: 14px;
+            margin-top: 4px;
+        }
+
+        .search-box {
+            margin-bottom: 20px;
+        }
+
+        .search-box input {
+            width: 100%;
+            padding: 12px 16px;
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            font-size: 16px;
+            color: white;
+            transition: all 0.3s;
+        }
+
+        .search-box input:focus {
+            outline: none;
+            border-color: var(--primary);
+            background: rgba(0, 0, 0, 0.4);
+        }
+
+        .filters {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .tag {
+            padding: 6px 12px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--glass-border);
+            color: var(--text-muted);
+            border-radius: 16px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .tag:hover, .tag.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+
+        .bookmark-list {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* New Card Design (JavierBarroso) */
+        .card {
+            width: 100%;
+            min-height: 200px;
+            background: #171717;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0px 0px 3px 1px #00000088;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        .card .content {
+            border-radius: 10px;
+            background: #171717;
+            width: calc(100% - 4px);
+            height: calc(100% - 4px);
+            z-index: 1;
+            padding: 20px;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .content::before {
+            opacity: 0;
+            transition: opacity 300ms;
+            content: " ";
+            display: block;
+            background: #fff5;
+            width: 50px;
+            height: 50px;
+            position: absolute;
+            filter: blur(50px);
+            pointer-events: none;
+        }
+
+        .card:hover .content::before {
+            opacity: 1;
+        }
+
+        .card::before {
+            opacity: 1;
+            content: "";
+            position: absolute;
+            display: block;
+            width: 2000px;
+            height: 2000px;
+            transform: rotate(0deg) translateY(50%);
+            background: linear-gradient(90deg, #ff2288, transparent);
+            transition: opacity 300ms;
+            animation: rotation_9018 3000ms infinite linear;
+            animation-play-state: paused;
+            left: 50%;
+            top: 50%;
+            margin-left: -1000px;
+            margin-top: -1000px;
+        }
+
+        .card::after {
+            opacity: 1;
+            content: "";
+            position: absolute;
+            display: block;
+            width: 2000px;
+            height: 2000px;
+            transform: rotate(0deg) translateY(-50%);
+            background: linear-gradient(90deg, transparent, #2268ff);
+            transition: opacity 300ms;
+            animation: rotation_9019 3000ms infinite linear;
+            animation-play-state: paused;
+            left: 50%;
+            top: 50%;
+            margin-left: -1000px;
+            margin-top: -1000px;
+        }
+
+        .card:hover::before {
+            opacity: 1;
+            animation-play-state: running;
+        }
+
+        .card:hover::after {
+            opacity: 1;
+            animation-play-state: running;
+        }
+
+        .card:hover .glass {
+            opacity: 0;
+        }
+
+        .glass {
+            position: absolute;
+            content: "";
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: #17171733;
+            backdrop-filter: blur(50px);
+            z-index: 1;
+            transition-duration: 0.5s;
+            pointer-events: none;
+        }
+
+        @keyframes rotation_9018 {
+            0% { transform: rotate(0deg) translateY(50%); }
+            100% { transform: rotate(360deg) translateY(50%); }
+        }
+
+        @keyframes rotation_9019 {
+            0% { transform: rotate(0deg) translateY(-50%); }
+            100% { transform: rotate(360deg) translateY(-50%); }
+        }
+
+        .bookmark-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 12px;
+        }
+
+        .bookmark-author {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .author-name a {
+            color: var(--secondary);
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .bookmark-date {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .bookmark-text {
+            color: var(--text-main);
+            line-height: 1.6;
+            margin-bottom: 16px;
+            font-size: 15px;
+            word-break: break-word;
+        }
+
+        .bookmark-tags {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .bookmark-tag {
+            padding: 4px 8px;
+            background: rgba(133, 93, 205, 0.2);
+            color: var(--secondary);
+            border: 1px solid rgba(133, 93, 205, 0.3);
+            border-radius: 4px;
+            font-size: 12px;
+        }
+
+        .ai-summary {
+            margin-top: 12px;
+            padding: 12px;
+            background: rgba(16, 185, 129, 0.1);
+            border-left: 3px solid #10B981;
+            border-radius: 4px;
+            font-size: 13px;
+            color: #e2e8f0;
+            line-height: 1.5;
+        }
+
+        .ai-summary-label {
+            font-weight: bold;
+            color: #10B981;
+            margin-bottom: 6px;
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+
+        .bookmark-actions {
+            margin-top: auto;
+            padding-top: 16px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .action-btn {
+            padding: 6px 12px;
+            border: 1px solid var(--glass-border);
+            background: rgba(255,255,255,0.05);
+            color: var(--text-main);
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .action-btn:hover {
+            background: var(--primary);
+            border-color: var(--primary);
+        }
+
+        .delete-btn {
+            border-color: rgba(239, 68, 68, 0.5);
+            color: #EF4444;
+        }
+
+        .delete-btn:hover {
+            background: #EF4444;
+            color: white;
+            border-color: #EF4444;
+        }
+
+        .read-more-btn {
+            background: none;
+            border: none;
+            color: var(--secondary);
+            cursor: pointer;
+            font-size: 12px;
+            padding: 4px 0;
+            margin-bottom: 12px;
+            text-decoration: underline;
+        }
+
+        .pro-badge {
+            background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);
+            color: #000;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: bold;
+            margin-left: 8px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: var(--secondary);
+        }
+
+        .empty {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--text-muted);
+        }
+
+        .stats {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .stat {
+            flex: 1;
+            background: rgba(0,0,0,0.2);
+            padding: 16px;
+            border-radius: 12px;
+            text-align: center;
+            border: 1px solid var(--glass-border);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-width: 0;
+        }
+
+        /* Specific style for the export buttons container */
+        #exportButtons {
+            flex-direction: row;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--secondary);
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(133, 93, 205, 0.2);
+            border-radius: 50%;
+            border-top-color: var(--primary);
+            animation: spin 1s linear infinite;
+        }
+
+        .export-btn {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 500;
+            color: white;
+            transition: all 0.2s;
+            margin: 0;
+            flex: 1;
+            min-width: 70px;
+            white-space: nowrap;
+        }
+
+        @media (max-width: 480px) {
+            .stats {
+                flex-wrap: wrap;
+            }
+            .stat {
+                min-width: 45%;
+            }
+            #exportButtons {
+                min-width: 100%;
+                justify-content: center;
+            }
+        }
+
+        .export-json { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .export-csv { background: linear-gradient(135deg, #764ba2 0%, #667eea 100%); }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes slideIn { from { transform: translateX(400px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="library-container">
+        <header>
+            <div>
+                <h1>📚 My Library</h1>
+                <p class="subtitle" id="userInfo">Loading...</p>
+            </div>
+            <button id="backButton"
+                style="background: var(--primary); padding: 8px 16px; border-radius: 8px; border: none; color: white; cursor: pointer; font-size: 14px;"
+                onclick="window.location.href='/'">
+                ← Back
+            </button>
+        </header>
+
+        <div class="stats" id="stats" style="display: none;">
+            <div class="stat">
+                <div class="stat-value" id="totalCount">0</div>
+                <div class="stat-label">Saved Casts</div>
+            </div>
+            <div class="stat">
+                <div class="stat-value" id="tagCount">0</div>
+                <div class="stat-label">Tags</div>
+            </div>
+            <div class="stat" id="exportButtons">
+                <button onclick="exportBookmarks('json')" class="export-btn export-json">
+                    📥 JSON
+                </button>
+                <button onclick="exportBookmarks('csv')" class="export-btn export-csv">
+                    📊 CSV
+                </button>
+            </div>
+        </div>
+
+        <div class="search-box">
+            <input type="text" id="searchInput" placeholder="🔍 Search your library...">
+        </div>
+
+        <div class="filters" id="filters"></div>
+
+        <div id="error" class="error" style="display: none;"></div>
+
+        <div id="loading" class="loading">
+            <div class="spinner"></div>
+            <p style="margin-top: 16px;">Loading your library...</p>
+        </div>
+
+        <div id="bookmarks" class="bookmark-list"></div>
+
+        <div id="empty" class="empty" style="display: none;">
+            <div class="empty-icon">📭</div>
+            <h3>No bookmarks yet</h3>
+            <p>Click "Save Cast" button on any cast to add it to your library</p>
+        </div>
+    </div>
+    </div>
+
+    <script type="module">
+        import { sdk } from 'https://esm.sh/@farcaster/miniapp-sdk';
+
+        // Initialize without SDK - use URL params for standalone usage
+        // let sdk = null; // Removed global let, using imported sdk
+        let allBookmarks = [];
+        let filteredBookmarks = [];
+        let currentTag = null;
+        let userFid = null;
+        let userContext = null;
+
+        async function generateSummary(castHash) {
+            if (!userContext || !userContext.isPro) {
+                showProUnlockDialog();
+                return;
+            }
+
+            const bookmark = allBookmarks.find(b => b.hash === castHash);
+            if (!bookmark) return;
+
+            const btnId = `summary-btn-${bookmark.id}`;
+            const btn = document.getElementById(btnId);
+
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = '⏳ Generating...';
+            }
+
+            try {
+                const res = await fetch('/api/pro-command', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        userFid: userContext.fid,
+                        castHash: castHash,
+                        command: 'add-summary'
+                    })
+                });
+
+                const data = await res.json();
+
+                if (data.success) {
+                    // Reload bookmarks to show new summary
+                    await loadBookmarks();
+                } else {
+                    alert('Error: ' + (data.error || 'Failed to generate summary'));
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.textContent = '✨ Generate AI Summary';
+                    }
+                }
+            } catch (error) {
+                console.error('Summary generation error:', error);
+                alert('Failed to generate summary. Please try again.');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = '✨ Generate AI Summary';
+                }
+            }
+        }
+
+        // Make function globally accessible for onclick
+        window.generateSummary = generateSummary;
+
+        // Translate cast text to Turkish
+        async function translateToTurkish(castHash, bookmarkId) {
+            // Temporary: Enable for everyone
+            /*
+            if (!userContext || !userContext.isPro) {
+                showProUnlockDialog();
+                return;
+            }
+            */
+
+            const bookmark = allBookmarks.find(b => b.hash === castHash);
+            if (!bookmark) return;
+
+            const btnId = `translate-btn-${bookmarkId}`;
+            const btn = document.getElementById(btnId);
+
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = '⏳ Çeviriliyor...';
+            }
+
+            try {
+                const res = await fetch('/api/pro-command', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        userFid: userContext.fid,
+                        castHash: castHash,
+                        command: 'translate'
+                    })
+                });
+
+                const data = await res.json();
+
+                if (data.success && data.translation) {
+                    // Show translation in a modal/dialog
+                    showTranslationDialog(bookmark.text, data.translation);
+                    
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.textContent = '🇹🇷 Türkçeye Çevir';
+                    }
+                } else {
+                    showNotification('❌ ' + (data.error || 'Translation failed'), 'error');
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.textContent = '🇹🇷 Türkçeye Çevir';
+                    }
+                }
+            } catch (error) {
+                console.error('Translation error:', error);
+                showNotification('❌ Translation failed. Please try again.', 'error');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = '🇹🇷 Türkçeye Çevir';
+                }
+            }
+        }
+
+        // Show translation in a dialog
+        function showTranslationDialog(englishText, turkishText) {
+            // Remove existing dialog if any
+            const existing = document.getElementById('translationDialog');
+            if (existing) existing.remove();
+
+            const dialog = document.createElement('div');
+            dialog.id = 'translationDialog';
+            dialog.style.cssText = `
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                background: rgba(0,0,0,0.6);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                z-index: 10000;
+            `;
+
+            const content = document.createElement('div');
+            content.style.cssText = `
+                background: white;
+                padding: 24px;
+                border-radius: 12px;
+                max-width: 600px;
+                max-height: 80vh;
+                overflow-y: auto;
+                box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            `;
+
+            content.innerHTML = `
+                <div style="margin-bottom: 20px;">
+                    <h2 style="margin: 0 0 12px 0; color: #333;">📋 İngilizce</h2>
+                    <div style="background: #f5f5f5; padding: 16px; border-radius: 8px; line-height: 1.6; color: #555;">
+                        ${englishText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}
+                    </div>
+                </div>
+
+                <div style="margin-bottom: 20px;">
+                    <h2 style="margin: 0 0 12px 0; color: #333;">🇹🇷 Türkçe</h2>
+                    <div style="background: #f5f5f5; padding: 16px; border-radius: 8px; line-height: 1.6; color: #555;">
+                        ${turkishText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                    <button onclick="document.getElementById('translationDialog').remove()" style="padding: 10px 20px; background: #e0e0e0; border: none; border-radius: 6px; cursor: pointer; font-size: 14px;">
+                        Kapat
+                    </button>
+                    <button onclick="
+                        const text = \`📋 İngilizce:\n${englishText}\n\n🇹🇷 Türkçe:\n${turkishText}\`;
+                        navigator.clipboard.writeText(text).then(() => {
+                            alert('Kopyalandı!');
+                        });
+                    " style="padding: 10px 20px; background: #3b82f6; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px;">
+                        Kopyala
+                    </button>
+                </div>
+            `;
+
+            dialog.appendChild(content);
+            document.body.appendChild(dialog);
+
+            // Close on background click
+            dialog.addEventListener('click', (e) => {
+                if (e.target === dialog) {
+                    dialog.remove();
+                }
+            });
+        }
+
+        // Make function globally accessible for onclick
+        window.translateToTurkish = translateToTurkish;
+
+        function showNotification(message, type = 'info') {
+            const notif = document.createElement('div');
+            notif.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                padding: 12px 20px;
+                background: ${type === 'success' ? '#10b981' : type === 'error' ? '#ef4444' : '#3b82f6'};
+                color: white;
+                border-radius: 8px;
+                font-size: 14px;
+                z-index: 9999;
+                animation: slideIn 0.3s ease-out;
+            `;
+            notif.textContent = message;
+            document.body.appendChild(notif);
+            setTimeout(() => notif.remove(), 3000);
+        }
+
+        function showProUnlockDialog() {
+            // Remove existing dialog if any
+            const existingDialog = document.getElementById('proUnlockDialog');
+            if (existingDialog) existingDialog.remove();
+
+            const dialog = document.createElement('div');
+            dialog.id = 'proUnlockDialog';
+            dialog.style.cssText = `
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                background: rgba(0, 0, 0, 0.5);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                z-index: 10000;
+                animation: fadeIn 0.3s ease-out;
+            `;
+
+            const content = document.createElement('div');
+            content.style.cssText = `
+                background: white;
+                border-radius: 12px;
+                padding: 32px;
+                max-width: 400px;
+                text-align: center;
+                box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+                animation: slideUp 0.3s ease-out;
+            `;
+
+            content.innerHTML = `
+                <div style="font-size: 48px; margin-bottom: 16px;">🔐</div>
+                <h2 style="color: #333; margin-bottom: 12px; font-size: 20px;">Unlock Pro Features</h2>
+                <p style="color: #666; margin-bottom: 24px; line-height: 1.5;">
+                    Export your bookmarks and unlock AI-powered summaries, advanced search, and more.
+                </p>
+                <div style="background: #f0f9ff; padding: 16px; border-radius: 8px; margin-bottom: 24px; text-align: left; font-size: 14px; color: #334155;">
+                    <strong>Pro Benefits:</strong>
+                    <ul style="margin: 8px 0 0 16px;">
+                        <li>📥 Export bookmarks (JSON/CSV)</li>
+                        <li>✨ AI-generated summaries</li>
+                        <li>🇹🇷 Turkish Translation</li>
+                        <li>🔍 Advanced search filters</li>
+                        <li>⭐ Priority support</li>
+                    </ul>
+                </div>
+                <div style="display: flex; gap: 12px;">
+                    <button onclick="document.getElementById('proUnlockDialog').remove()" style="flex: 1; padding: 10px; border: 2px solid #e0e0e0; background: white; color: #333; border-radius: 8px; cursor: pointer; font-weight: 500; transition: all 0.2s;">
+                        Cancel
+                    </button>
+                    <button onclick="window.location.href='https://warpcast.com'; document.getElementById('proUnlockDialog').remove()" style="flex: 1; padding: 10px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 500; transition: all 0.2s;">
+                        Mint Pro NFT
+                    </button>
+                </div>
+            `;
+
+            dialog.appendChild(content);
+            document.body.appendChild(dialog);
+
+            // Close dialog on backdrop click
+            dialog.addEventListener('click', (e) => {
+                if (e.target === dialog) dialog.remove();
+            });
+        }
+
+        window.exportBookmarks = async function (format) {
+            if (!userContext || !userContext.fid) {
+                showNotification('Unable to get FID', 'error');
+                return;
+            }
+
+            // Check if user is Pro first (client-side check)
+            if (!userContext.isPro) {
+                showProUnlockDialog();
+                return;
+            }
+
+            try {
+                // Construct the export URL
+                const exportUrl = `${window.location.origin}/api/pro/export-bookmarks?fid=${userContext.fid}&format=${format}`;
+                
+                // Open in system browser to bypass sandbox download restrictions
+                if (sdk && sdk.actions && sdk.actions.openUrl) {
+                    sdk.actions.openUrl(exportUrl);
+                    showNotification('✅ Opening export in browser...', 'success');
+                } else {
+                    // Fallback for testing outside of frame
+                    window.open(exportUrl, '_blank');
+                }
+            } catch (error) {
+                console.error('Export error:', error);
+                showNotification('Failed to open export link', 'error');
+            }
+        };
+
+        async function init() {
+            try {
+                // Try SDK if available
+                if (sdk && sdk.actions) {
+                    try {
+                        await sdk.actions.ready();
+                    } catch (e) {
+                        console.warn('SDK ready failed:', e.message);
+                    }
+                }
+
+                // Try to get Farcaster context with timeout
+                let context = null;
+                try {
+                    // console.log('📡 Fetching context from miniapp SDK...');
+                    context = await Promise.race([
+                        sdk.context,
+                        new Promise((_, reject) =>
+                            setTimeout(() => reject(new Error('Context timeout')), 2000)
+                        )
+                    ]);
+                    // console.log('✅ Got SDK context:', context);
+                } catch (err) {
+                    console.warn('⚠️ Context not available:', err.message);
+                }
+
+                if (context && context.user && context.user.fid) {
+                    userFid = context.user.fid;
+
+                    // Check if user is Pro
+                    try {
+                        const proRes = await fetch(`/api/nft/check-pro/${userFid}`);
+                        const proData = await proRes.json();
+                        userContext = {
+                            fid: userFid,
+                            isPro: proData.isPro
+                        };
+
+                        const displayName = context.user.displayName || context.user.username || `FID: ${userFid}`;
+                        document.getElementById('userInfo').textContent = displayName + (userContext.isPro ? ' 👑 PRO' : '');
+                    } catch (proError) {
+                        console.error('Error checking Pro status:', proError);
+                        const displayName = context.user.displayName || context.user.username || `FID: ${userFid}`;
+                        document.getElementById('userInfo').textContent = displayName;
+                    }
+                } else {
+                    // Fallback: try to get FID from URL params
+                    const params = new URLSearchParams(window.location.search);
+                    userFid = params.get('fid');
+                    // console.log('📍 URL params FID:', userFid);
+
+                    if (!userFid) {
+                        // Last resort: use default FID 1
+                        userFid = 1;
+                        // console.log('⚠️  No FID found anywhere, using default:', userFid);
+                        document.getElementById('userInfo').textContent = `FID: ${userFid} (Demo)`;
+                    } else {
+                        // console.log('✅ FID from URL params:', userFid);
+                        document.getElementById('userInfo').textContent = `FID: ${userFid}`;
+                    }
+                }
+
+                // Load bookmarks
+                await loadBookmarks();
+
+            } catch (error) {
+                console.error('Initialization error:', error);
+                showError('Failed to load library: ' + error.message);
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+
+        async function loadBookmarks() {
+            try {
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('error').style.display = 'none';
+
+                // console.log('🔍 Loading bookmarks for FID:', userFid);
+
+                // Fetch bookmarks from API
+                const response = await fetch(`/api/get-bookmarks?fid=${userFid}`);
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const data = await response.json();
+                allBookmarks = data.bookmarks || [];
+                filteredBookmarks = allBookmarks;
+
+                // console.log('📚 Bookmarks loaded:', allBookmarks.length, 'bookmarks');
+                // console.log('First bookmark:', allBookmarks[0]);
+
+                document.getElementById('loading').style.display = 'none';
+
+                if (allBookmarks.length === 0) {
+                    document.getElementById('empty').style.display = 'block';
+                    document.getElementById('stats').style.display = 'none';
+                } else {
+                    document.getElementById('empty').style.display = 'none';
+                    document.getElementById('stats').style.display = 'flex';
+
+                    // Show export buttons for Pro users
+                    if (userContext && userContext.isPro) {
+                        document.getElementById('exportButtons').style.display = 'flex';
+                    }
+
+                    updateStats();
+                    renderFilters();
+                    renderBookmarks();
+                }
+
+            } catch (error) {
+                console.error('Error loading bookmarks:', error);
+                document.getElementById('loading').style.display = 'none';
+                showError('Failed to load bookmarks. Please try again.');
+            }
+        }
+
+        function updateStats() {
+            document.getElementById('totalCount').textContent = allBookmarks.length;
+
+            const tags = new Set();
+            allBookmarks.forEach(b => {
+                if (b.tags) {
+                    b.tags.forEach(t => tags.add(t));
+                }
+            });
+            document.getElementById('tagCount').textContent = tags.size;
+        }
+
+        function renderFilters() {
+            const tags = new Set();
+            allBookmarks.forEach(b => {
+                if (b.tags) {
+                    b.tags.forEach(t => tags.add(t));
+                }
+            });
+
+            const filtersDiv = document.getElementById('filters');
+            filtersDiv.innerHTML = '';
+
+            if (tags.size > 0) {
+                // All tag
+                const allTag = document.createElement('div');
+                allTag.className = 'tag' + (currentTag === null ? ' active' : '');
+                allTag.textContent = '🏷️ All';
+                allTag.onclick = () => filterByTag(null);
+                filtersDiv.appendChild(allTag);
+
+                // Individual tags
+                Array.from(tags).sort().forEach(tag => {
+                    const tagEl = document.createElement('div');
+                    tagEl.className = 'tag' + (currentTag === tag ? ' active' : '');
+                    tagEl.textContent = tag;
+                    tagEl.onclick = () => filterByTag(tag);
+                    filtersDiv.appendChild(tagEl);
+                });
+            }
+        }
+
+        function filterByTag(tag) {
+            currentTag = tag;
+
+            if (tag === null) {
+                filteredBookmarks = allBookmarks;
+            } else {
+                filteredBookmarks = allBookmarks.filter(b =>
+                    b.tags && b.tags.includes(tag)
+                );
+            }
+
+            renderFilters();
+            renderBookmarks();
+        }
+
+        function renderBookmarks() {
+            // console.log('🎨 Rendering', filteredBookmarks.length, 'bookmarks');
+            const bookmarksDiv = document.getElementById('bookmarks');
+            bookmarksDiv.innerHTML = '';
+
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+
+            let toDisplay = filteredBookmarks;
+            if (searchTerm) {
+                toDisplay = filteredBookmarks.filter(b =>
+                    b.text.toLowerCase().includes(searchTerm)
+                );
+            }
+
+            toDisplay.forEach(bookmark => {
+                const bookmarkEl = document.createElement('div');
+                bookmarkEl.className = 'card';
+                bookmarkEl.id = `bookmark-${bookmark.id}`;
+
+                const date = new Date(bookmark.timestamp).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric'
+                });
+
+                // Text truncation (max 200 chars)
+                const MAX_TEXT_LENGTH = 200;
+                const isLongText = bookmark.text && bookmark.text.length > MAX_TEXT_LENGTH;
+                const truncatedText = isLongText ? bookmark.text.substring(0, MAX_TEXT_LENGTH) + '...' : bookmark.text;
+
+                let tagsHTML = '';
+                if (bookmark.tags && bookmark.tags.length > 0) {
+                    tagsHTML = `
+                        <div class="bookmark-tags">
+                            ${bookmark.tags.map(tag => `<span class="bookmark-tag">${tag}</span>`).join('')}
+                        </div>
+                    `;
+                }
+
+                let aiSummaryHTML = '';
+                if (bookmark.ai_summary) {
+                    aiSummaryHTML = `
+                        <div class="ai-summary">
+                            <div class="ai-summary-label">✨ AI Summary</div>
+                            ${bookmark.ai_summary}
+                        </div>
+                    `;
+                }
+
+                let actionsHTML = '';
+                // Temporary: Show AI features for everyone
+                // if (userContext && userContext.isPro) {
+                if (true) {
+                    actionsHTML = `
+                        <div class="bookmark-actions">
+                            ${!bookmark.ai_summary ? `
+                                <button class="action-btn" onclick="generateSummary('${bookmark.hash}')" id="summary-btn-${bookmark.id}">
+                                    ✨ Generate AI Summary
+                                </button>
+                            ` : ''}
+                            <button class="action-btn" onclick="translateToTurkish('${bookmark.hash}', ${bookmark.id})" id="translate-btn-${bookmark.id}">
+                                🇹🇷 Türkçeye Çevir
+                            </button>
+                            <button class="action-btn delete-btn" onclick="deleteBookmark('${bookmark.id}')">
+                                🗑️ Delete
+                            </button>
+                        </div>
+                    `;
+                } else {
+                    // Even non-Pro users can delete
+                    actionsHTML = `
+                        <div class="bookmark-actions">
+                            <button class="action-btn delete-btn" onclick="deleteBookmark('${bookmark.id}')">
+                                🗑️ Delete
+                            </button>
+                        </div>
+                    `;
+                }
+
+                bookmarkEl.innerHTML = `
+                    <span class="glass"></span>
+                    <div class="content">
+                        <div class="bookmark-header">
+                            <div class="bookmark-author">
+                                <div class="author-info">
+                                    <div class="author-name">
+                                        <a href="https://warpcast.com/${bookmark.author?.username || 'user'}" target="_blank">@${bookmark.author?.username || 'user'}</a>
+                                        ${userContext && userContext.isPro ? '<span class="pro-badge">PRO</span>' : ''}
+                                    </div>
+                                    <div class="bookmark-date">${date}</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="bookmark-text" id="text-${bookmark.id}">${truncatedText}</div>
+                        ${isLongText ? `<button class="read-more-btn" onclick="toggleFullText('${bookmark.id}', ${JSON.stringify(bookmark.text).replace(/"/g, '&quot;')})">Read more →</button>` : ''}
+                        ${tagsHTML}
+                        ${aiSummaryHTML}
+                        ${actionsHTML}
+                    </div>
+                `;
+
+                bookmarksDiv.appendChild(bookmarkEl);
+            });
+
+            if (toDisplay.length === 0 && searchTerm) {
+                bookmarksDiv.innerHTML = '<div class="empty"><p>No results found for "' + searchTerm + '"</p></div>';
+            }
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+        }
+
+        // Search functionality
+        document.getElementById('searchInput').addEventListener('input', renderBookmarks);
+
+        // Toggle full text display
+        window.toggleFullText = function(bookmarkId, fullText) {
+            const textEl = document.getElementById(`text-${bookmarkId}`);
+            const btnEl = event.target;
+            
+            if (btnEl.textContent === 'Read more →') {
+                textEl.textContent = fullText;
+                btnEl.textContent = 'Show less ←';
+            } else {
+                const MAX_TEXT_LENGTH = 200;
+                textEl.textContent = fullText.substring(0, MAX_TEXT_LENGTH) + '...';
+                btnEl.textContent = 'Read more →';
+            }
+        };
+
+        // Show custom confirmation dialog (avoid frame sandbox blocking confirm())
+        window.showConfirmDialog = function(message, onConfirm, onCancel) {
+            // Create overlay
+            const overlay = document.createElement('div');
+            overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999;';
+
+            // Create modal
+            const modal = document.createElement('div');
+            modal.style.cssText = 'background:white;padding:20px;border-radius:8px;box-shadow:0 4px 6px rgba(0,0,0,0.2);max-width:300px;text-align:center;';
+
+            // Message
+            const msgEl = document.createElement('p');
+            msgEl.textContent = message;
+            msgEl.style.cssText = 'margin:0 0 20px 0;color:#333;font-size:16px;line-height:1.5;';
+
+            // Buttons container
+            const btnContainer = document.createElement('div');
+            btnContainer.style.cssText = 'display:flex;gap:10px;justify-content:center;';
+
+            // Cancel button
+            const cancelBtn = document.createElement('button');
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.style.cssText = 'padding:8px 16px;background:#e0e0e0;border:none;border-radius:4px;cursor:pointer;font-size:14px;';
+            cancelBtn.onclick = () => {
+                overlay.remove();
+                if (onCancel) onCancel();
+            };
+
+            // Confirm button
+            const confirmBtn = document.createElement('button');
+            confirmBtn.textContent = 'Delete';
+            confirmBtn.style.cssText = 'padding:8px 16px;background:#ff4444;color:white;border:none;border-radius:4px;cursor:pointer;font-size:14px;';
+            confirmBtn.onclick = () => {
+                overlay.remove();
+                if (onConfirm) onConfirm();
+            };
+
+            btnContainer.appendChild(cancelBtn);
+            btnContainer.appendChild(confirmBtn);
+
+            modal.appendChild(msgEl);
+            modal.appendChild(btnContainer);
+            overlay.appendChild(modal);
+
+            document.body.appendChild(overlay);
+        };
+
+        // Delete bookmark
+        window.deleteBookmark = async function(bookmarkId) {
+            // Convert to number to match database ID type (string "50" !== number 50)
+            const id = parseInt(bookmarkId, 10);
+            // console.log('Delete called for bookmark:', id);
+            
+            window.showConfirmDialog(
+                'Are you sure you want to delete this bookmark?',
+                async () => {
+                    // Confirmed - proceed with delete
+                    try {
+                        // console.log('Confirmed delete for:', id);
+                        // console.log('Current allBookmarks count:', allBookmarks.length);
+                        
+                        const res = await fetch(`/api/delete-bookmark/${id}`, {
+                            method: 'DELETE',
+                            headers: { 'Content-Type': 'application/json' }
+                        });
+
+                        // console.log('Delete response status:', res.status);
+
+                        if (res.ok) {
+                            const data = await res.json();
+                            // console.log('Delete successful:', data);
+                            
+                            // Remove from UI
+                            const el = document.getElementById(`bookmark-${id}`);
+                            // console.log('Element found:', el ? 'yes' : 'no');
+                            if (el) {
+                                el.remove();
+                                // console.log('Element removed from DOM');
+                            }
+
+                            // Remove from memory - FIX: compare numbers not strings
+                            const oldCount = allBookmarks.length;
+                            allBookmarks = allBookmarks.filter(b => b.id !== id);
+                            // console.log('Removed from memory:', oldCount, '->', allBookmarks.length);
+
+                            // Update stats and filters
+                            updateStats();
+                            renderFilters();
+
+                            showNotification('✅ Bookmark deleted', 'success');
+                        } else {
+                            const data = await res.json();
+                            console.error('Delete failed response:', data);
+                            showNotification('❌ Delete failed: ' + (data.error || 'Unknown error'), 'error');
+                        }
+                    } catch (error) {
+                        console.error('Delete error:', error);
+                        showNotification('❌ Delete failed: ' + error.message, 'error');
+                    }
+                }
+            );
+        };
+
+        // Initialize when DOM is ready
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+    </script>
+</body>
+
+</html>

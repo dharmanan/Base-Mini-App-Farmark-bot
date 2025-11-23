@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Save to Bookmarks - Farcaster Assistant</title>
+    
+    <!-- Farcaster Frame Meta Tags -->
+    <meta property="fc:frame" content="vNext" />
+    <meta property="fc:frame:image" content="https://farmark.vercel.app/api/frame-image" />
+    <meta property="fc:frame:button:1" content="Save to Bookmarks" />
+    <meta property="fc:frame:button:1:action" content="post" />
+    <meta property="fc:frame:post_url" content="https://farmark.vercel.app/api/frame/save" />
+    
+    <!-- Open Graph -->
+    <meta property="og:title" content="Bookmark Bot" />
+    <meta property="og:description" content="Save casts to your personal library" />
+    <meta property="og:image" content="https://farmark.vercel.app/api/frame-image" />    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        
+        .container {
+            text-align: center;
+            max-width: 600px;
+        }
+        
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+        }
+        
+        p {
+            font-size: 1.2rem;
+            opacity: 0.9;
+            line-height: 1.6;
+        }
+        
+        .icon {
+            font-size: 4rem;
+            margin-bottom: 1rem;
+        }
+        
+        .instructions {
+            background: rgba(255,255,255,0.1);
+            padding: 20px;
+            border-radius: 12px;
+            margin-top: 2rem;
+        }
+        
+        .instructions h3 {
+            margin-top: 0;
+        }
+        
+        code {
+            background: rgba(0,0,0,0.3);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="icon">💾</div>
+        <h1>Save to Bookmarks</h1>
+        <p>Reply to any cast with this frame link, and a "Save This Cast" button will appear!</p>
+        
+        <div class="instructions">
+            <h3>How to use:</h3>
+                    <div class="step">
+            <p>1. Copy this URL: <code>https://farmark.vercel.app/frame</code></p>
+        </div>
+            <p>2. Reply to any cast you want to save</p>
+            <p>3. Paste the URL in your reply</p>
+            <p>4. Click "💾 Save This Cast" button that appears</p>
+            <p style="margin-top: 1rem; font-size: 0.9rem;">
+                Works on Warpcast and other Farcaster clients!
+            </p>
+        </div>
+        
+        <p style="margin-top: 2rem; font-size: 1rem; opacity: 0.8;">
+            👑 Pro members get AI summaries, analytics, and export features!
+        </p>
+    </div>
+</body>
+</html>

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bookmarklet - Farcaster Assistant</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 40px 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            padding: 40px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            color: #667eea;
+            margin-bottom: 16px;
+            font-size: 32px;
+        }
+        
+        .subtitle {
+            color: #666;
+            margin-bottom: 32px;
+            font-size: 16px;
+        }
+        
+        .bookmarklet-button {
+            display: inline-block;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 16px 32px;
+            border-radius: 12px;
+            text-decoration: none;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: move;
+            border: 3px dashed rgba(102, 126, 234, 0.3);
+            transition: transform 0.2s;
+        }
+        
+        .bookmarklet-button:hover {
+            transform: scale(1.05);
+        }
+        
+        .step {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .step h3 {
+            color: #333;
+            margin-bottom: 8px;
+            font-size: 18px;
+        }
+        
+        .step p {
+            color: #666;
+            line-height: 1.6;
+        }
+        
+        code {
+            background: #e9ecef;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 14px;
+        }
+        
+        .demo {
+            background: #fff3cd;
+            border: 2px solid #ffc107;
+            padding: 16px;
+            border-radius: 8px;
+            margin-top: 24px;
+        }
+        
+        .demo strong {
+            color: #856404;
+        }
+        
+        .center {
+            text-align: center;
+            padding: 32px 0;
+        }
+        
+        .note {
+            background: #e7f3ff;
+            border-left: 4px solid #2196f3;
+            padding: 16px;
+            margin-top: 24px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📚 Save Cast Bookmarklet</h1>
+        <p class="subtitle">Save any Farcaster cast with one click!</p>
+        
+                <div class="center">
+            <button id="copy-bookmarklet" class="bookmarklet-button" style="border: none; font-size: 18px;">
+                💾 Copy Bookmarklet Code
+            </button>
+        </div>
+        
+        <script>
+            // Bookmarklet v7 - Send only URL, make backend smart
+            var bookmarkletCode = `(function(){
+var u=window.location.href,f=localStorage.getItem('fid')||prompt('FID:','3');
+if(!f)return;localStorage.setItem('fid',f);
+if(!u.includes('warpcast')&&!u.includes('farcaster')&&!u.includes('supercast')){alert('❌ Not a Farcaster Cast URL');return}
+var s=document.createElement('div');
+s.style='position:fixed;top:20px;right:20px;background:#667eea;color:white;padding:12px 24px;border-radius:8px;z-index:999999;font-size:13px';
+s.textContent='⏳ Saving...';
+document.body.appendChild(s);
+fetch('https://farmark.vercel.app/api/add-bookmark',{
+  method:'POST',
+  headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({userFid:parseInt(f),url:u})
+}).then(r=>r.json()).then(d=>{
+  s.remove();
+  var msg=d.success?'✅ Saved! 📚':'❌ '+(d.error||'Error');
+  var v=document.createElement('div');
+  v.style='position:fixed;top:20px;right:20px;background:'+(d.success?'#4caf50':'#f44336')+';color:white;padding:16px 24px;border-radius:8px;z-index:999999;font-size:14px;cursor:pointer';
+  v.textContent=msg;
+  if(d.success)v.textContent+=' • Open Library →';
+  v.onclick=()=>window.open('https://farmark.vercel.app/library?fid='+f);
+  document.body.appendChild(v);
+  setTimeout(()=>v.remove(),5000)
+}).catch(e=>{
+  s.remove();
+  var x=document.createElement('div');
+  x.style='position:fixed;top:20px;right:20px;background:#f44336;color:white;padding:16px 24px;border-radius:8px;z-index:999999;font-size:13px';
+  x.textContent='❌ '+e.message;
+  document.body.appendChild(x);
+  setTimeout(()=>x.remove(),3000)
+})
+})()`;
+
+            document.getElementById('copy-bookmarklet').onclick = function() {
+                var code = 'javascript:' + bookmarkletCode.replace(/\n/g, '');
+                navigator.clipboard.writeText(code).then(function() {
+                    var btn = document.getElementById('copy-bookmarklet');
+                    var orig = btn.textContent;
+                    btn.textContent = '✅ Copied!';
+                    setTimeout(function() { btn.textContent = orig; }, 2000);
+                }).catch(function(err) {
+                    alert('Copy failed: ' + err);
+                });
+            };
+        </script>        <div class="note">
+            <strong>👆 Drag this button to your bookmarks bar!</strong>
+        </div>
+        
+        <h2 style="margin-top: 40px; margin-bottom: 20px; color: #333;">How to Install:</h2>
+        
+        <div class="step">
+            <h3>Step 1: Show Bookmarks Bar</h3>
+            <p>
+                <strong>Chrome/Edge:</strong> Press <code>Ctrl+Shift+B</code> (Windows) or <code>Cmd+Shift+B</code> (Mac)<br>
+                <strong>Firefox:</strong> Press <code>Ctrl+Shift+B</code> or right-click toolbar → Show Bookmarks Toolbar
+            </p>
+        </div>
+        
+        <div class="step">
+            <h3>Step 2: Drag the Button</h3>
+            <p>
+                Click and hold the <strong>"💾 Save to Farcaster Library"</strong> button above, then drag it to your bookmarks bar.
+            </p>
+        </div>
+        
+        <div class="step">
+            <h3>Step 3: Use It!</h3>
+            <p>
+                1. Go to any Farcaster cast on <strong>Warpcast.com</strong> or <strong>Farcaster.xyz</strong><br>
+                2. Click the <strong>💾 bookmarklet</strong> in your bookmarks bar<br>
+                3. First time only: Enter your FID (it will remember)<br>
+                4. ✅ Toast notification appears - cast saved!<br>
+                5. Click "View Library" link in notification to see your bookmarks
+            </p>
+        </div>
+        
+        <div class="demo">
+            <strong>⚡ Quick Demo:</strong><br>
+            1. Open any cast: <code>https://warpcast.com/dwr.eth/0x...</code><br>
+            2. Click your bookmarklet button<br>
+            3. Green toast notification: "✅ Cast saved!"<br>
+            4. Click "View Library" link to see it saved<br>
+            <br>
+            <strong>💡 Pro Tip:</strong> Your FID is saved in browser storage - you only enter it once!
+        </div>
+        
+        <div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #e0e0e0; text-align: center;">
+            <a href="/" style="color: #667eea; text-decoration: none; font-weight: 600;">← Back to Home</a>
+            <span style="margin: 0 16px; color: #ccc;">|</span>
+            <a href="/library" style="color: #667eea; text-decoration: none; font-weight: 600;">View Library →</a>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Save Cast - Farcaster Assistant</title>
+    <style>
+        :root {
+            --primary: #855DCD;
+            --primary-dark: #6442a3;
+            --secondary: #9F85FF;
+            --accent: #FFD700;
+            --bg-gradient: linear-gradient(135deg, #1a1b26 0%, #2a2b3d 100%);
+            --glass-bg: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --text-main: #ffffff;
+            --text-muted: rgba(255, 255, 255, 0.7);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html {
+            background-color: #000;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-gradient);
+            color: var(--text-main);
+            min-height: 100vh;
+            overflow-x: hidden;
+            overscroll-behavior-y: none;
+        }
+
+        /* Background Animation */
+        .container {
+            position: relative;
+            width: 100%;
+            min-height: 100vh;
+            --c: #09f;
+            background-color: #000;
+            background-image: radial-gradient(4px 100px at 0px 235px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 235px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 117.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 252px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 252px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 126px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 150px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 150px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 75px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 253px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 253px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 126.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 204px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 204px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 102px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 134px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 134px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 67px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 179px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 179px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 89.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 299px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 299px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 149.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 215px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 215px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 107.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 281px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 281px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 140.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 158px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 158px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 79px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 210px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 210px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 105px, var(--c) 100%, #0000 150%);
+            background-size:
+                300px 235px,
+                300px 235px,
+                300px 235px,
+                300px 252px,
+                300px 252px,
+                300px 252px,
+                300px 150px,
+                300px 150px,
+                300px 150px,
+                300px 253px,
+                300px 253px,
+                300px 253px,
+                300px 204px,
+                300px 204px,
+                300px 204px,
+                300px 134px,
+                300px 134px,
+                300px 134px,
+                300px 179px,
+                300px 179px,
+                300px 179px,
+                300px 299px,
+                300px 299px,
+                300px 299px,
+                300px 215px,
+                300px 215px,
+                300px 215px,
+                300px 281px,
+                300px 281px,
+                300px 281px,
+                300px 158px,
+                300px 158px,
+                300px 158px,
+                300px 210px,
+                300px 210px,
+                300px 210px;
+            animation: hi 150s linear infinite;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            background-image: radial-gradient(
+                circle at 50% 50%,
+                #0000 0,
+                #0000 2px,
+                hsl(0 0 4%) 2px
+            );
+            background-size: 8px 8px;
+            --f: blur(1em) brightness(6);
+            animation: hii 10s linear infinite;
+            pointer-events: none;
+        }
+
+        @keyframes hii {
+            0% {
+                backdrop-filter: var(--f) hue-rotate(0deg);
+            }
+            to {
+                backdrop-filter: var(--f) hue-rotate(360deg);
+            }
+        }
+
+        @keyframes hi {
+            0% {
+                background-position:
+                0px 220px,
+                3px 220px,
+                151.5px 337.5px,
+                25px 24px,
+                28px 24px,
+                176.5px 150px,
+                50px 16px,
+                53px 16px,
+                201.5px 91px,
+                75px 224px,
+                78px 224px,
+                226.5px 350.5px,
+                100px 19px,
+                103px 19px,
+                251.5px 121px,
+                125px 120px,
+                128px 120px,
+                276.5px 187px,
+                150px 31px,
+                153px 31px,
+                301.5px 120.5px,
+                175px 235px,
+                178px 235px,
+                326.5px 384.5px,
+                200px 121px,
+                203px 121px,
+                351.5px 228.5px,
+                225px 224px,
+                228px 224px,
+                376.5px 364.5px,
+                250px 26px,
+                253px 26px,
+                401.5px 105px,
+                275px 75px,
+                278px 75px,
+                426.5px 180px;
+            }
+            to {
+                background-position:
+                0px 6800px,
+                3px 6800px,
+                151.5px 6917.5px,
+                25px 13632px,
+                28px 13632px,
+                176.5px 13758px,
+                50px 5416px,
+                53px 5416px,
+                201.5px 5491px,
+                75px 17175px,
+                78px 17175px,
+                226.5px 17301.5px,
+                100px 5119px,
+                103px 5119px,
+                251.5px 5221px,
+                125px 8428px,
+                128px 8428px,
+                276.5px 8495px,
+                150px 9876px,
+                153px 9876px,
+                301.5px 9965.5px,
+                175px 13391px,
+                178px 13391px,
+                326.5px 13540.5px,
+                200px 14741px,
+                203px 14741px,
+                351.5px 14848.5px,
+                225px 18770px,
+                228px 18770px,
+                376.5px 18910.5px,
+                250px 5082px,
+                253px 5082px,
+                401.5px 5161px,
+                275px 6375px,
+                278px 6375px,
+                426.5px 6480px;
+            }
+        }
+
+        .form-card {
+            position: relative;
+            z-index: 10;
+            max-width: 600px;
+            width: 100%;
+            background: rgba(26, 27, 38, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 32px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            color: var(--text-main);
+            margin-bottom: 8px;
+            font-size: 28px;
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            margin-bottom: 24px;
+            font-size: 14px;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: var(--text-main);
+        }
+
+        input,
+        textarea {
+            width: 100%;
+            padding: 14px;
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            font-size: 14px;
+            font-family: inherit;
+            color: white;
+            transition: all 0.3s;
+        }
+
+        input:focus,
+        textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+            background: rgba(0, 0, 0, 0.4);
+        }
+
+        /* Button Styles */
+        .button {
+            --black-700: hsla(0 0% 12% / 1);
+            --border_radius: 16px;
+            --transtion: 0.3s ease-in-out;
+            --offset: 2px;
+
+            /* Green Theme */
+            --btn-color-1: hsla(120, 97%, 61%, 0.75);
+            --btn-color-2: hsla(120, 45%, 74%, 1);
+            --btn-color-3: hsla(120, 36%, 60%, 1);
+            --btn-shadow: hsl(120, 97%, 50%, 0.75);
+
+            cursor: pointer;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            transform-origin: center;
+            padding: 1.5rem 1rem;
+            background-color: transparent;
+            border: none;
+            border-radius: var(--border_radius);
+            transform: scale(calc(1 + (var(--active, 0) * 0.1)));
+            transition: transform var(--transtion);
+            text-decoration: none;
+            width: 100%;
+            margin-top: 24px;
+        }
+
+        .button::before {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%;
+            height: 100%;
+            background-color: var(--black-700);
+            border-radius: var(--border_radius);
+            box-shadow: inset 0 0.5px hsl(0, 0%, 100%), inset 0 -1px 2px 0 hsl(0, 0%, 0%),
+                0px 4px 10px -4px hsla(0 0% 0% / calc(1 - var(--active, 0))),
+                0 0 0 calc(var(--active, 0) * 0.375rem) var(--btn-shadow);
+            transition: all var(--transtion);
+            z-index: 0;
+        }
+
+        .button::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%;
+            height: 100%;
+            background-color: var(--btn-color-1);
+            background-image: radial-gradient(at 51% 89%, var(--btn-color-2) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, var(--btn-color-3) 0px, transparent 50%),
+                radial-gradient(at 22% 91%, var(--btn-color-3) 0px, transparent 50%);
+            background-position: top;
+            opacity: var(--active, 0);
+            border-radius: var(--border_radius);
+            transition: opacity var(--transtion);
+            z-index: 2;
+        }
+
+        .button:is(:hover, :focus-visible) {
+            --active: 1;
+        }
+        .button:active {
+            transform: scale(1);
+        }
+
+        .button .dots_border {
+            --size_border: calc(100% + 2px);
+            overflow: hidden;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: var(--size_border);
+            height: var(--size_border);
+            background-color: transparent;
+            border-radius: var(--border_radius);
+            z-index: -10;
+        }
+
+        .button .dots_border::before {
+            content: "";
+            position: absolute;
+            top: 30%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            transform-origin: left;
+            transform: rotate(0deg);
+            width: 100%;
+            height: 2rem;
+            background-color: white;
+            mask: linear-gradient(transparent 0%, white 120%);
+            animation: rotate 2s linear infinite;
+        }
+
+        @keyframes rotate {
+            to { transform: rotate(360deg); }
+        }
+
+        .button .sparkle {
+            position: relative;
+            z-index: 10;
+            width: 1.75rem;
+        }
+
+        .button .sparkle .path {
+            fill: currentColor;
+            stroke: currentColor;
+            transform-origin: center;
+            color: hsl(0, 0%, 100%);
+        }
+
+        .button:is(:hover, :focus) .sparkle .path {
+            animation: path 1.5s linear 0.5s infinite;
+        }
+
+        @keyframes path {
+            0%, 34%, 71%, 100% { transform: scale(1); }
+            17% { transform: scale(1.2); }
+            49% { transform: scale(1.2); }
+            83% { transform: scale(1.2); }
+        }
+
+        .button .text_button {
+            position: relative;
+            z-index: 10;
+            background-image: linear-gradient(90deg, hsla(0 0% 100% / 1) 0%, hsla(0 0% 100% / var(--active, 0)) 120%);
+            background-clip: text;
+            font-size: 1rem;
+            color: transparent;
+            font-weight: 600;
+        }
+
+        .back-btn {
+            display: inline-flex;
+            align-items: center;
+            color: var(--text-muted);
+            text-decoration: none;
+            margin-bottom: 20px;
+            font-size: 14px;
+            transition: color 0.3s;
+        }
+
+        .back-btn:hover {
+            color: white;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 1s linear infinite;
+            margin-right: 8px;
+            position: relative;
+            z-index: 20;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .result {
+            margin-top: 20px;
+            padding: 16px;
+            border-radius: 12px;
+            display: none;
+        }
+
+        .result.success {
+            background: rgba(16, 185, 129, 0.2);
+            color: #10B981;
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+
+        .result.error {
+            background: rgba(239, 68, 68, 0.2);
+            color: #EF4444;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+
+        .help {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 16px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            line-height: 1.6;
+            color: var(--text-muted);
+        }
+
+        .help strong {
+            color: var(--secondary);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="form-card">
+            <a href="/" class="back-btn">← Back to Home</a>
+            
+            <h1>💾 Save Cast</h1>
+            <p class="subtitle">Save Farcaster casts to your personal library</p>
+
+            <div class="help">
+                <strong>How to use:</strong><br>
+                1. Paste any Farcaster cast URL<br>
+                2. Optional: Add tags (#web3 #farcaster)<br>
+                3. Click "Save" button
+            </div>
+
+            <div id="fidStatus" style="padding: 12px; border-radius: 8px; margin-bottom: 20px; display: none;">
+                <small id="fidStatusText"></small>
+            </div>
+
+            <form id="saveForm">
+                <input type="hidden" id="fid">
+
+                <div class="input-group">
+                    <label for="castHash">Cast URL *</label>
+                    <input type="text" id="castHash"
+                        placeholder="e.g., https://warpcast.com/... or https://farcaster.xyz/..." required>
+                    <small style="color: var(--text-muted); font-size: 12px;">Paste any Farcaster cast URL (Warpcast or
+                        Farcaster.xyz)</small>
+                </div>
+
+                <div class="input-group">
+                    <label for="tags">Tags (optional)</label>
+                    <input type="text" id="tags" placeholder="e.g., #farcaster #web3 #blockchain">
+                    <small style="color: var(--text-muted); font-size: 12px;">Separate with # symbol</small>
+                </div>
+
+                <button type="submit" id="submitBtn" class="button">
+                    <div class="dots_border"></div>
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="sparkle">
+                        <path class="path" stroke-linejoin="round" stroke-linecap="round" stroke="black" fill="black" d="M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"></path>
+                    </svg>
+                    <span class="text_button">Save Cast</span>
+                </button>
+            </form>
+
+            <div id="result" class="result"></div>
+
+            <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--glass-border); text-align: center;">
+                <a href="/library" style="color: var(--secondary); text-decoration: none; font-weight: 600;">
+                    📚 View My Library →
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Remove the hardcoded script tag and use dynamic loading -->
+    <script>
+        const form = document.getElementById('saveForm');
+        const resultDiv = document.getElementById('result');
+        const submitBtn = document.getElementById('submitBtn');
+
+        // Initialize Farcaster SDK
+        let userContext = null;
+
+        // List of CDN URLs to try
+        const sdkUrls = [
+            './farcaster-sdk.js', // Local file (bypasses CSP)
+            'https://cdn.jsdelivr.net/npm/@farcaster/frame-sdk/dist/index.min.js', // Try frame-sdk first (newer)
+            'https://cdn.jsdelivr.net/npm/@farcaster/miniapp-sdk@0.2.1/dist/index.umd.js', // Specific version
+            'https://unpkg.com/@farcaster/miniapp-sdk@0.2.1/dist/index.umd.js', // Unpkg fallback
+            'https://cdn.jsdelivr.net/npm/@farcaster/miniapp-sdk/dist/index.umd.js' // Latest
+        ];
+
+        function loadScript(url) {
+            return new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = url;
+                script.onload = () => {
+                    console.log('Successfully loaded SDK from:', url);
+                    resolve(true);
+                };
+                script.onerror = () => {
+                    console.warn('Failed to load SDK from:', url);
+                    resolve(false); // Resolve false to try next URL
+                };
+                document.head.appendChild(script);
+            });
+        }
+
+        async function loadSdk() {
+            for (const url of sdkUrls) {
+                console.log('Trying to load SDK from:', url);
+                const success = await loadScript(url);
+                if (success) return true;
+            }
+            return false;
+        }
+
+        async function initFarcaster() {
+            try {
+                console.log('Starting SDK initialization...');
+                
+                // Load SDK script
+                const scriptLoaded = await loadSdk();
+                if (!scriptLoaded) {
+                    throw new Error('Failed to load SDK script from all CDNs');
+                }
+                
+                // Wait for SDK to be available
+                let attempts = 0;
+                const maxAttempts = 50; // 5 seconds
+                
+                // Check for both old and new SDK global names
+                while (!window.FarcasterMiniAppSDK && !window.farcaster && !window.miniapp && attempts < maxAttempts) {
+                    await new Promise(r => setTimeout(r, 100));
+                    attempts++;
+                    if (attempts % 10 === 0) console.log(`Waiting for SDK object... (${attempts}/${maxAttempts})`);
+                }
+                
+                // Determine which SDK was loaded
+                let sdk = null;
+                if (window.farcaster) {
+                    console.log('Found window.farcaster (Frame SDK)');
+                    sdk = window.farcaster.sdk;
+                } else if (window.FarcasterMiniAppSDK) {
+                    console.log('Found window.FarcasterMiniAppSDK');
+                    sdk = window.FarcasterMiniAppSDK.sdk || window.FarcasterMiniAppSDK;
+                } else if (window.miniapp) {
+                    console.log('Found window.miniapp');
+                    sdk = window.miniapp.sdk || window.miniapp.default || window.miniapp;
+                }
+                
+                if (!sdk) {
+                    // Debug: print all window keys starting with F
+                    const fKeys = Object.keys(window).filter(k => k.toUpperCase().startsWith('F'));
+                    console.log('Window keys starting with F:', fKeys);
+                    throw new Error('Farcaster SDK global not found after waiting');
+                }
+                
+                console.log('SDK Object found:', sdk);
+
+                // Initialize/Get Context
+                let context;
+                
+                // Handle different SDK versions
+                if (sdk.actions && sdk.actions.ready) {
+                    // Frame SDK style
+                    sdk.actions.ready();
+                }
+
+                if (typeof sdk.getContext === 'function') {
+                    context = await sdk.getContext();
+                } else if (sdk.context) {
+                    context = await sdk.context;
+                } else {
+                    console.warn('Could not find context method, checking if context is already available');
+                    // Some versions might expose context directly on the global
+                    context = window.farcaster?.context || window.FarcasterMiniAppSDK?.context;
+                }
+
+                if (!context) {
+                     // Mock context for testing if outside of Farcaster (optional, but good for debugging)
+                     // context = { user: { fid: 1, username: 'test' } }; 
+                     throw new Error('Could not retrieve context');
+                }
+
+                handleContext(context);
+
+            } catch (error) {
+                console.error('SDK initialization error:', error.message);
+                // Show warning
+                const fidStatus = document.getElementById('fidStatus');
+                const fidStatusText = document.getElementById('fidStatusText');
+                fidStatus.style.display = 'block';
+                fidStatus.style.background = '#fff3cd';
+                fidStatus.style.color = '#856404';
+                fidStatus.style.border = '1px solid #ffeeba';
+                fidStatusText.innerHTML = `⚠️ Could not auto-detect Farcaster ID. Error: ${error.message}`;
+            }
+        }
+
+        function handleContext(context) {
+            console.log('Context received:', context);
+            
+            if (!context || !context.user) {
+                throw new Error('No user context available');
+            }
+            
+            userContext = context.user;
+
+            // Auto-fill FID if available
+            if (userContext?.fid) {
+                document.getElementById('fid').value = userContext.fid;
+                
+                // Show status
+                const fidStatus = document.getElementById('fidStatus');
+                const fidStatusText = document.getElementById('fidStatusText');
+                fidStatus.style.display = 'block';
+                fidStatus.style.background = '#d4edda';
+                fidStatus.style.color = '#155724';
+                fidStatus.style.border = '1px solid #c3e6cb';
+                fidStatusText.innerHTML = `✅ Connected as FID <strong>${userContext.fid}</strong> (@${userContext.username || 'user'})`;
+                console.log('FID detected:', userContext.fid);
+            } else {
+                throw new Error('No FID found in context');
+            }
+        }
+
+        // Initialize on page load
+        initFarcaster();
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            let fid = document.getElementById('fid').value;
+            if (!fid) {
+                resultDiv.className = 'result error';
+                resultDiv.innerHTML = `
+                    ❌ <strong>Error:</strong> Could not detect your Farcaster ID<br>
+                    <small>Please ensure you're opening this in Farcaster or a compatible app</small>
+                `;
+                resultDiv.style.display = 'block';
+                return;
+            }
+            let castHash = document.getElementById('castHash').value.trim();
+            const tags = document.getElementById('tags').value.trim();
+
+            console.log('Original input:', castHash);
+
+            // Extract hash from URL if full URL provided
+            // Support both warpcast.com and farcaster.xyz URLs
+            if (castHash.includes('warpcast.com') || castHash.includes('farcaster.xyz')) {
+                // Split by / and get the last part
+                const parts = castHash.split('/').filter(p => p.length > 0);
+                const lastPart = parts[parts.length - 1];
+
+                console.log('URL parts:', parts);
+                console.log('Last part:', lastPart);
+
+                // The hash is the last part, or find 0x pattern
+                if (lastPart.startsWith('0x') && lastPart.length > 10) {
+                    castHash = lastPart;
+                } else {
+                    // Look for 0x pattern in entire URL
+                    const match = castHash.match(/0x[a-fA-F0-9]{40,}/);
+                    if (match) {
+                        castHash = match[0];
+                    } else {
+                        // Try shorter hash
+                        const shortMatch = castHash.match(/0x[a-fA-F0-9]+/);
+                        if (shortMatch) {
+                            castHash = shortMatch[0];
+                        }
+                    }
+                }
+            }
+
+            // Ensure it starts with 0x
+            if (!castHash.startsWith('0x')) {
+                castHash = '0x' + castHash;
+            }
+
+            console.log('Extracted cast hash:', castHash);
+            console.log('Hash length:', castHash.length);
+
+            // Validate hash length
+            if (castHash.length < 10) {
+                resultDiv.className = 'result error';
+                resultDiv.innerHTML = `
+                    ❌ <strong>Invalid cast hash:</strong> Hash too short (${castHash.length} chars)<br>
+                    <small>Please paste the full cast URL from Warpcast or Farcaster.xyz</small>
+                `;
+                resultDiv.style.display = 'block';
+                return;
+            }
+
+            // Show loading state
+            submitBtn.disabled = true;
+            const originalContent = `
+                    <div class="dots_border"></div>
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="sparkle">
+                        <path class="path" stroke-linejoin="round" stroke-linecap="round" stroke="black" fill="black" d="M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"></path>
+                    </svg>
+                    <span class="text_button">Save Cast</span>
+            `;
+            
+            submitBtn.innerHTML = `
+                <div class="dots_border"></div>
+                <span class="spinner"></span>
+                <span class="text_button">Saving...</span>
+            `;
+            resultDiv.style.display = 'none';
+
+            try {
+                // Get current base URL
+                const baseUrl = window.location.origin;
+
+                console.log('Sending request to:', `${baseUrl}/api/add-bookmark`);
+                console.log('Request body:', { userFid: parseInt(fid), castHash, tags: tags ? tags.split(/\s+/).filter(t => t.startsWith('#')) : [] });
+
+                // Add bookmark via API endpoint
+                const response = await fetch(`${baseUrl}/api/add-bookmark`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        userFid: parseInt(fid),
+                        castHash: castHash,
+                        url: document.getElementById('castHash').value.trim(), // Send original URL for lookup
+                        tags: tags ? tags
+                            .split(/[,\s]+/)  // Split by comma or whitespace
+                            .map(t => t.trim())
+                            .map(t => t.startsWith('#') ? t.substring(1) : t)  // Remove # prefix if present
+                            .filter(t => t.length > 0)
+                            : []
+                    })
+                });
+
+                console.log('Response status:', response.status);
+                const data = await response.json();
+                console.log('Response data:', data);
+
+                if (response.ok && data.success) {
+                    resultDiv.className = 'result success';
+                    resultDiv.innerHTML = `
+                        ✅ <strong>Successfully saved!</strong><br>
+                        Cast Hash: <code>${castHash}</code><br>
+                        ${tags ? `Tags: ${tags}` : ''}
+                    `;
+                    resultDiv.style.display = 'block';
+
+                    // Clear form
+                    document.getElementById('castHash').value = '';
+                    document.getElementById('tags').value = '';
+
+                    // Show success for 2 seconds then redirect to library
+                    setTimeout(() => {
+                        window.location.href = '/library';
+                    }, 2000);
+                } else {
+                    throw new Error(data.error || data.message || 'Failed to save cast');
+                }
+            } catch (error) {
+                console.error('Save error:', error);
+                resultDiv.className = 'result error';
+                resultDiv.innerHTML = `
+                    ❌ <strong>Error:</strong> ${error.message}<br>
+                    <small>Cast Hash: ${castHash}<br>Please make sure the cast URL is correct and exists on Farcaster.</small>
+                `;
+                resultDiv.style.display = 'block';
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalContent;
+            }
+        });
+    </script>
+</body>
+
+</html>

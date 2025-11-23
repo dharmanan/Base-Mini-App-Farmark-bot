@@ -1,0 +1,20 @@
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#855DCD" />
+      <stop offset="100%" stop-color="#4B2E83" />
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="512" height="512" rx="128" fill="url(#grad)"/>
+  
+  <!-- Bookmark Icon -->
+  <path d="M156 100 H356 C378.091 100 396 117.909 396 140 V430 L256 350 L116 430 V140 C116 117.909 133.909 100 156 100 Z" fill="white" filter="url(#shadow)"/>
+  
+  <!-- Star/Accent -->
+  <path d="M256 180 L270 220 H310 L280 245 L290 285 L256 260 L222 285 L232 245 L202 220 H242 Z" fill="#FFD700"/>
+</svg>

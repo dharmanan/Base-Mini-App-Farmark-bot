@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📊 Analytics - Farcaster Assistant</title>
+    <script type="module" src="https://esm.sh/@farcaster/miniapp-sdk"></script>
+    <style>
+        :root {
+            --primary: #855DCD;
+            --primary-dark: #6442a3;
+            --secondary: #9F85FF;
+            --accent: #FFD700;
+            --bg-gradient: linear-gradient(135deg, #1a1b26 0%, #2a2b3d 100%);
+            --glass-bg: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --text-main: #ffffff;
+            --text-muted: rgba(255, 255, 255, 0.7);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html {
+            background-color: #000;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-gradient);
+            color: var(--text-main);
+            min-height: 100vh;
+            overflow-x: hidden;
+            overscroll-behavior-y: none;
+        }
+
+        /* Background Animation */
+        .container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+            --c: #09f;
+            background-color: #000;
+            background-image: radial-gradient(4px 100px at 0px 235px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 235px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 117.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 252px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 252px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 126px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 150px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 150px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 75px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 253px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 253px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 126.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 204px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 204px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 102px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 134px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 134px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 67px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 179px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 179px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 89.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 299px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 299px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 149.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 215px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 215px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 107.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 281px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 281px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 140.5px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 158px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 158px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 79px, var(--c) 100%, #0000 150%),
+                radial-gradient(4px 100px at 0px 210px, var(--c), #0000),
+                radial-gradient(4px 100px at 300px 210px, var(--c), #0000),
+                radial-gradient(1.5px 1.5px at 150px 105px, var(--c) 100%, #0000 150%);
+            background-size:
+                300px 235px,
+                300px 235px,
+                300px 235px,
+                300px 252px,
+                300px 252px,
+                300px 252px,
+                300px 150px,
+                300px 150px,
+                300px 150px,
+                300px 253px,
+                300px 253px,
+                300px 253px,
+                300px 204px,
+                300px 204px,
+                300px 204px,
+                300px 134px,
+                300px 134px,
+                300px 134px,
+                300px 179px,
+                300px 179px,
+                300px 179px,
+                300px 299px,
+                300px 299px,
+                300px 299px,
+                300px 215px,
+                300px 215px,
+                300px 215px,
+                300px 281px,
+                300px 281px,
+                300px 281px,
+                300px 158px,
+                300px 158px,
+                300px 158px,
+                300px 210px,
+                300px 210px,
+                300px 210px;
+            animation: hi 150s linear infinite;
+        }
+
+        .container::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            background-image: radial-gradient(
+                circle at 50% 50%,
+                #0000 0,
+                #0000 2px,
+                hsl(0 0 4%) 2px
+            );
+            background-size: 8px 8px;
+            --f: blur(1em) brightness(6);
+            animation: hii 10s linear infinite;
+            pointer-events: none;
+        }
+
+        @keyframes hii {
+            0% {
+                backdrop-filter: var(--f) hue-rotate(0deg);
+            }
+            to {
+                backdrop-filter: var(--f) hue-rotate(360deg);
+            }
+        }
+
+        @keyframes hi {
+            0% {
+                background-position: 0px 220px, 3px 220px, 151.5px 337.5px, 25px 24px, 28px 24px, 176.5px 150px, 50px 16px, 53px 16px, 201.5px 91px, 75px 224px, 78px 224px, 226.5px 350.5px, 100px 19px, 103px 19px, 251.5px 121px, 125px 120px, 128px 120px, 276.5px 187px, 150px 31px, 153px 31px, 301.5px 120.5px, 175px 235px, 178px 235px, 326.5px 384.5px, 200px 121px, 203px 121px, 351.5px 228.5px, 225px 224px, 228px 224px, 376.5px 364.5px, 250px 26px, 253px 26px, 401.5px 105px, 275px 75px, 278px 75px, 426.5px 180px;
+            }
+            to {
+                background-position: 0px 6800px, 3px 6800px, 151.5px 6917.5px, 25px 13632px, 28px 13632px, 176.5px 13758px, 50px 5416px, 53px 5416px, 201.5px 5491px, 75px 17175px, 78px 17175px, 226.5px 17301.5px, 100px 5119px, 103px 5119px, 251.5px 5221px, 125px 8428px, 128px 8428px, 276.5px 8495px, 150px 9876px, 153px 9876px, 301.5px 9965.5px, 175px 13391px, 178px 13391px, 326.5px 13540.5px, 200px 14741px, 203px 14741px, 351.5px 14848.5px, 225px 18770px, 228px 18770px, 376.5px 18910.5px, 250px 5082px, 253px 5082px, 401.5px 5161px, 275px 6375px, 278px 6375px, 426.5px 6480px;
+            }
+        }
+
+        /* App Container */
+        .app-container {
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            position: relative;
+            z-index: 10;
+        }
+
+        /* Header */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+            background: transparent;
+            box-shadow: none;
+            padding: 0;
+            gap: 16px; /* Prevent overlap */
+        }
+
+        h1 {
+            color: var(--text-main);
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            white-space: nowrap; /* Keep Pro badge with text */
+        }
+
+        .pro-badge {
+            background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);
+            color: #000;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .back-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 8px 16px;
+            border-radius: 12px;
+            text-decoration: none;
+            color: var(--text-main);
+            font-weight: 600;
+            transition: all 0.3s;
+            backdrop-filter: blur(5px);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 14px;
+            height: 40px;
+        }
+
+        .back-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .share-btn {
+            background: linear-gradient(135deg, #855DCD 0%, #9F85FF 100%);
+            border: none;
+            padding: 8px 12px;
+            border-radius: 12px;
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            text-decoration: none;
+            font-size: 13px;
+            height: 36px;
+            box-shadow: 0 4px 12px rgba(133, 93, 205, 0.3);
+        }
+
+        .share-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(133, 93, 205, 0.5);
+            filter: brightness(1.1);
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+            flex-shrink: 0; /* Prevent squishing */
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            padding: 20px;
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            text-align: center;
+        }
+
+        .stat-icon {
+            font-size: 24px;
+            margin-bottom: 8px;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: 700;
+            color: var(--text-main);
+            margin-bottom: 4px;
+        }
+
+        .stat-label {
+            color: var(--text-muted);
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .stat-change {
+            margin-top: 8px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        /* Chart Card */
+        .chart-card {
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            padding: 24px;
+            border-radius: 20px;
+            margin-bottom: 24px;
+            backdrop-filter: blur(10px);
+        }
+
+        .chart-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Time Filter */
+        .time-filter {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+            background: rgba(0,0,0,0.2);
+            padding: 4px;
+            border-radius: 12px;
+            width: fit-content;
+        }
+
+        .filter-btn {
+            padding: 6px 16px;
+            border: none;
+            background: transparent;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 500;
+            color: var(--text-muted);
+            transition: all 0.3s;
+            font-size: 13px;
+        }
+
+        .filter-btn.active {
+            background: var(--primary);
+            color: white;
+        }
+
+        /* Activity Chart */
+        .activity-chart {
+            display: flex;
+            align-items: flex-end;
+            gap: 8px;
+            height: 200px;
+            padding: 40px 0 10px 0; /* Increased top padding for labels */
+            overflow-x: auto;
+        }
+
+        .activity-bar {
+            flex: 1;
+            background: linear-gradient(180deg, var(--primary) 0%, rgba(133, 93, 205, 0.3) 100%);
+            border-radius: 6px 6px 0 0;
+            min-width: 24px;
+            position: relative;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+
+        .activity-bar:hover {
+            filter: brightness(1.2);
+            transform: translateY(-4px);
+        }
+
+        .activity-bar-label {
+            position: absolute;
+            bottom: -25px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 10px;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+
+        .activity-bar-value {
+            position: absolute;
+            top: -25px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 12px;
+            font-weight: 600;
+            color: white;
+        }
+
+        /* Tags */
+        .tag-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .tag-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .tag-name {
+            min-width: 100px;
+            font-weight: 500;
+            color: var(--text-main);
+            font-size: 14px;
+        }
+
+        .tag-bar-container {
+            flex: 1;
+            height: 8px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .tag-bar {
+            height: 100%;
+            background: var(--primary);
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }
+
+        .tag-count {
+            min-width: 30px;
+            text-align: right;
+            font-weight: 600;
+            color: var(--text-muted);
+            font-size: 13px;
+        }
+
+        /* Insights */
+        .insight-item {
+            background: rgba(255,255,255,0.05);
+            padding: 16px;
+            border-radius: 12px;
+            border-left: 3px solid var(--accent);
+            margin-bottom: 12px;
+            color: var(--text-main);
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .insight-icon {
+            margin-right: 8px;
+        }
+
+        /* Authors */
+        .author-list {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .author-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .author-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.1);
+            object-fit: cover;
+            border: 1px solid var(--glass-border);
+        }
+
+        .author-info {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .author-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .author-name {
+            font-weight: 600;
+            color: var(--text-main);
+            font-size: 14px;
+        }
+
+        .author-count {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .author-bar-bg {
+            height: 6px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .author-bar {
+            height: 100%;
+            background: linear-gradient(90deg, var(--secondary) 0%, var(--primary) 100%);
+            border-radius: 3px;
+        }
+
+        /* Loading */
+        .loading {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--text-muted);
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(255,255,255,0.1);
+            border-radius: 50%;
+            border-top-color: var(--primary);
+            animation: spin 1s linear infinite;
+            margin-bottom: 16px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container"></div>
+    
+    <div class="app-container">
+        <header>
+            <h1>
+                📊 Analytics
+                <span class="pro-badge">PRO</span>
+            </h1>
+            <div class="header-actions">
+                <button onclick="shareStats()" class="share-btn">
+                    <span>📤</span> Share
+                </button>
+                <a href="/" class="back-btn">← Back</a>
+            </div>
+        </header>
+        
+        <div id="loading" class="loading">
+            <div class="spinner"></div>
+            <p>Loading your analytics...</p>
+        </div>
+        
+        <div id="error" class="error" style="display: none; color: #ff6b6b; text-align: center; margin-bottom: 20px;"></div>
+        
+        <div id="content" style="display: none;">
+            <!-- Stats Grid -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon">📚</div>
+                    <div class="stat-value" id="totalBookmarks">0</div>
+                    <div class="stat-label">Total Bookmarks</div>
+                    <div class="stat-change" id="bookmarksChange"></div>
+                </div>
+                
+                <div class="stat-card">
+                    <div class="stat-icon">✨</div>
+                    <div class="stat-value" id="totalSummaries">0</div>
+                    <div class="stat-label">AI Summaries</div>
+                </div>
+                
+                <div class="stat-card">
+                    <div class="stat-icon">🏷️</div>
+                    <div class="stat-value" id="uniqueTags">0</div>
+                    <div class="stat-label">Unique Tags</div>
+                </div>
+                
+                <div class="stat-card">
+                    <div class="stat-icon">⏱️</div>
+                    <div class="stat-value" id="readingTime">0m</div>
+                    <div class="stat-label">Est. Reading Time</div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon">📈</div>
+                    <div class="stat-value" id="avgPerWeek">0</div>
+                    <div class="stat-label">Avg / Week</div>
+                </div>
+            </div>
+            
+            <!-- Activity Chart -->
+            <div class="chart-card">
+                <div class="chart-title">📅 Activity Over Time</div>
+                <div class="time-filter">
+                    <button class="filter-btn active" onclick="setTimeRange(7)">7 Days</button>
+                    <button class="filter-btn" onclick="setTimeRange(30)">30 Days</button>
+                    <button class="filter-btn" onclick="setTimeRange(90)">90 Days</button>
+                </div>
+                <div class="activity-chart" id="activityChart"></div>
+            </div>
+            
+            <!-- Top Tags -->
+            <div class="chart-card">
+                <div class="chart-title">🏷️ Most Used Tags</div>
+                <div class="tag-list" id="tagList"></div>
+            </div>
+
+            <!-- Top Authors -->
+            <div class="chart-card">
+                <div class="chart-title">✍️ Top Authors</div>
+                <div class="author-list" id="authorList"></div>
+            </div>
+            
+            <!-- Insights -->
+            <div class="chart-card">
+                <div class="chart-title">💡 Insights</div>
+                <div class="insights" id="insights"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script type="module">
+        import { sdk } from 'https://esm.sh/@farcaster/miniapp-sdk'
+        
+        let userFid = null;
+        let allBookmarks = [];
+        let currentTimeRange = 7;
+        
+        async function init() {
+            try {
+                await sdk.actions.ready();
+                
+                const context = await sdk.context;
+                userFid = context.user.fid;
+                
+                // Check Pro status
+                try {
+                    const proRes = await fetch(`/api/nft/check-pro/${userFid}`);
+                    const proData = await proRes.json();
+                    
+                    if (!proData.isPro) {
+                        showError('Analytics is a Pro feature. Please mint a Pro NFT to access.');
+                        return;
+                    }
+                } catch (e) {
+                    console.warn('Pro check failed', e);
+                    // Allow for testing if check fails
+                }
+                
+                await loadAnalytics();
+                
+            } catch (error) {
+                console.error('Init error:', error);
+                showError('Failed to load analytics: ' + error.message);
+            }
+        }
+        
+        async function loadAnalytics() {
+            try {
+                // Fetch bookmarks
+                const res = await fetch(`/api/get-bookmarks?fid=${userFid}`);
+                const data = await res.json();
+                allBookmarks = data.bookmarks || [];
+                
+                renderStats();
+                renderActivityChart();
+                renderTopTags();
+                renderTopAuthors();
+                renderInsights();
+                
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('content').style.display = 'block';
+                
+            } catch (error) {
+                console.error('Load error:', error);
+                showError('Failed to load data: ' + error.message);
+            }
+        }
+        
+        function renderStats() {
+            const total = allBookmarks.length;
+            const withSummaries = allBookmarks.filter(b => b.ai_summary).length;
+            const allTags = allBookmarks.flatMap(b => b.tags || []);
+            const uniqueTags = new Set(allTags).size;
+            
+            // Calculate avg per week
+            if (total > 0) {
+                const validBookmarks = allBookmarks.filter(b => b.timestamp);
+                if (validBookmarks.length > 0) {
+                    const oldest = new Date(validBookmarks[validBookmarks.length - 1].timestamp);
+                    const newest = new Date(validBookmarks[0].timestamp);
+                    const weeks = Math.max(1, (newest - oldest) / (7 * 24 * 60 * 60 * 1000));
+                    const avgPerWeek = Math.round(total / weeks);
+                    document.getElementById('avgPerWeek').textContent = avgPerWeek;
+                }
+            }
+
+            // Calculate Reading Time (avg 200 wpm)
+            let totalWords = 0;
+            allBookmarks.forEach(b => {
+                if (b.text) {
+                    totalWords += b.text.split(/\s+/).length;
+                }
+            });
+            const totalMinutes = Math.ceil(totalWords / 200);
+            let timeString = totalMinutes + 'm';
+            if (totalMinutes > 60) {
+                const h = Math.floor(totalMinutes / 60);
+                const m = totalMinutes % 60;
+                timeString = `${h}h ${m}m`;
+            }
+            document.getElementById('readingTime').textContent = timeString;
+            
+            document.getElementById('totalBookmarks').textContent = total;
+            document.getElementById('totalSummaries').textContent = withSummaries;
+            document.getElementById('uniqueTags').textContent = uniqueTags;
+            
+            // Calculate changes (last 7 days vs previous 7)
+            const now = new Date();
+            const sevenDaysAgo = new Date(now - 7 * 24 * 60 * 60 * 1000);
+            const fourteenDaysAgo = new Date(now - 14 * 24 * 60 * 60 * 1000);
+            
+            const lastWeek = allBookmarks.filter(b => b.timestamp && new Date(b.timestamp) > sevenDaysAgo).length;
+            const prevWeek = allBookmarks.filter(b => {
+                if (!b.timestamp) return false;
+                const d = new Date(b.timestamp);
+                return d > fourteenDaysAgo && d <= sevenDaysAgo;
+            }).length;
+            
+            if (prevWeek > 0) {
+                const change = Math.round(((lastWeek - prevWeek) / prevWeek) * 100);
+                const el = document.getElementById('bookmarksChange');
+                el.textContent = change > 0 ? `↑ ${change}%` : `↓ ${Math.abs(change)}%`;
+                el.style.color = change > 0 ? '#4ade80' : '#f87171';
+            }
+        }
+        
+        function renderActivityChart() {
+            const chart = document.getElementById('activityChart');
+            chart.innerHTML = '';
+            
+            const dateMap = {};
+            const now = new Date();
+            
+            // Helper to get local YYYY-MM-DD
+            const getLocalYMD = (date) => {
+                const offset = date.getTimezoneOffset();
+                const localDate = new Date(date.getTime() - (offset * 60 * 1000));
+                return localDate.toISOString().split('T')[0];
+            };
+
+            let labels = [];
+            
+            if (currentTimeRange === 90) {
+                // Weekly View (12 weeks)
+                // ...existing code...
+                for (let i = 11; i >= 0; i--) {
+                    const weekStart = new Date(now);
+                    weekStart.setDate(now.getDate() - (i * 7));
+                    const key = `w-${i}`;
+                    const label = `${weekStart.getDate()}/${weekStart.getMonth()+1}`;
+                    
+                    dateMap[key] = { count: 0, label: label };
+                    labels.push(key);
+                }
+                
+                allBookmarks.forEach(b => {
+                    if (!b.timestamp) return;
+                    const d = new Date(b.timestamp);
+                    // ...existing code...
+                    
+                    const diffTime = now - d;
+                    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+                    
+                    if (diffDays >= 0 && diffDays < 84) {
+                        const weekIndex = Math.floor(diffDays / 7);
+                        const key = `w-${weekIndex}`;
+                        if (dateMap[key]) {
+                            dateMap[key].count++;
+                        }
+                    }
+                });
+            } else {
+                // Daily View
+                for (let i = currentTimeRange - 1; i >= 0; i--) {
+                    const d = new Date();
+                    d.setDate(now.getDate() - i);
+                    const key = getLocalYMD(d);
+                    const label = `${d.getDate()}/${d.getMonth()+1}`;
+                    dateMap[key] = { count: 0, label: label };
+                    labels.push(key);
+                }
+                
+                allBookmarks.forEach(b => {
+                    if (!b.timestamp) return;
+                    const d = new Date(b.timestamp);
+                    const key = getLocalYMD(d);
+                    if (dateMap[key]) {
+                        dateMap[key].count++;
+                    }
+                });
+            }
+            
+            const maxCount = Math.max(...Object.values(dateMap).map(v => v.count), 1);
+            
+            labels.forEach(key => {
+                const data = dateMap[key];
+                const bar = document.createElement('div');
+                bar.className = 'activity-bar';
+                const height = Math.max((data.count / maxCount) * 100, 5);
+                bar.style.height = height + '%';
+                
+                const label = document.createElement('div');
+                label.className = 'activity-bar-label';
+                label.textContent = data.label;
+                
+                if (data.count > 0) {
+                    const value = document.createElement('div');
+                    value.className = 'activity-bar-value';
+                    value.textContent = data.count;
+                    bar.appendChild(value);
+                }
+                
+                bar.appendChild(label);
+                chart.appendChild(bar);
+            });
+        }
+        
+        function renderTopTags() {
+            const tagList = document.getElementById('tagList');
+            tagList.innerHTML = '';
+            
+            const tagCount = {};
+            allBookmarks.forEach(b => {
+                (b.tags || []).forEach(tag => {
+                    tagCount[tag] = (tagCount[tag] || 0) + 1;
+                });
+            });
+            
+            const sorted = Object.entries(tagCount)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 10);
+            
+            if (sorted.length === 0) {
+                tagList.innerHTML = '<div style="color: var(--text-muted); text-align: center;">No tags found</div>';
+                return;
+            }
+
+            const maxCount = sorted[0]?.[1] || 1;
+            
+            sorted.forEach(([tag, count]) => {
+                const item = document.createElement('div');
+                item.className = 'tag-item';
+                
+                const width = (count / maxCount) * 100;
+                
+                item.innerHTML = `
+                    <div class="tag-name">${tag}</div>
+                    <div class="tag-bar-container">
+                        <div class="tag-bar" style="width: ${width}%"></div>
+                    </div>
+                    <div class="tag-count">${count}</div>
+                `;
+                
+                tagList.appendChild(item);
+            });
+        }
+        
+        function renderTopAuthors() {
+            const authorList = document.getElementById('authorList');
+            authorList.innerHTML = '';
+
+            const authorCount = {};
+            const authorInfo = {}; // Store pfp and display name
+
+            allBookmarks.forEach(b => {
+                if (b.author && b.author.username) {
+                    const username = b.author.username;
+                    authorCount[username] = (authorCount[username] || 0) + 1;
+                    if (!authorInfo[username]) {
+                        authorInfo[username] = {
+                            pfp: b.author.pfp_url,
+                            name: b.author.display_name || username,
+                            fid: b.author.fid
+                        };
+                    }
+                }
+            });
+
+            const sorted = Object.entries(authorCount)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5);
+
+            if (sorted.length === 0) {
+                authorList.innerHTML = '<div style="color: var(--text-muted); text-align: center;">No authors found</div>';
+                return;
+            }
+
+            const maxCount = sorted[0]?.[1] || 1;
+
+            sorted.forEach(([username, count]) => {
+                const info = authorInfo[username];
+                const width = (count / maxCount) * 100;
+                
+                // Using UI Avatars (initials) to prevent console errors and failed requests
+                const pfpUrl = `https://ui-avatars.com/api/?name=${username}&background=random&color=fff`;
+
+                const item = document.createElement('div');
+                item.className = 'author-item';
+                item.innerHTML = `
+                    <img src="${pfpUrl}" alt="${username}" class="author-avatar">
+                    <div class="author-info">
+                        <div class="author-header">
+                            <span class="author-name">@${username}</span>
+                            <span class="author-count">${count} casts</span>
+                        </div>
+                        <div class="author-bar-bg">
+                            <div class="author-bar" style="width: ${width}%"></div>
+                        </div>
+                    </div>
+                `;
+                authorList.appendChild(item);
+            });
+        }
+        
+        function renderInsights() {
+            const insights = document.getElementById('insights');
+            insights.innerHTML = '';
+            
+            const insightsList = [];
+            
+            // Most active day
+            const dayCount = {};
+            allBookmarks.forEach(b => {
+                if (!b.timestamp) return;
+                const day = new Date(b.timestamp).toLocaleDateString('en', { weekday: 'long' });
+                dayCount[day] = (dayCount[day] || 0) + 1;
+            });
+            const mostActiveDay = Object.entries(dayCount).sort((a, b) => b[1] - a[1])[0];
+            if (mostActiveDay) {
+                insightsList.push(`<div class="insight-item"><span class="insight-icon">📅</span> You're most active on <strong>${mostActiveDay[0]}</strong> (${mostActiveDay[1]} bookmarks)</div>`);
+            }
+            
+            // AI usage
+            if (allBookmarks.length > 0) {
+                const summaryRate = (allBookmarks.filter(b => b.ai_summary).length / allBookmarks.length * 100).toFixed(0);
+                if (summaryRate > 0) {
+                    insightsList.push(`<div class="insight-item"><span class="insight-icon">✨</span> You've generated AI summaries for <strong>${summaryRate}%</strong> of your bookmarks</div>`);
+                }
+            }
+            
+            // Favorite topic
+            const tagCount = {};
+            allBookmarks.forEach(b => {
+                (b.tags || []).forEach(tag => {
+                    tagCount[tag] = (tagCount[tag] || 0) + 1;
+                });
+            });
+            const topTag = Object.entries(tagCount).sort((a, b) => b[1] - a[1])[0];
+            if (topTag) {
+                insightsList.push(`<div class="insight-item"><span class="insight-icon">🏷️</span> Your favorite topic is <strong>${topTag[0]}</strong> (${topTag[1]} bookmarks)</div>`);
+            }
+            
+            // Recent streak
+            let streak = 0;
+            let currentDate = new Date().toISOString().split('T')[0];
+            for (let i = 0; i < 30; i++) {
+                const hasBookmark = allBookmarks.some(b => b.timestamp && b.timestamp.split('T')[0] === currentDate);
+                if (hasBookmark) {
+                    streak++;
+                    const d = new Date(currentDate);
+                    d.setDate(d.getDate() - 1);
+                    currentDate = d.toISOString().split('T')[0];
+                } else {
+                    break;
+                }
+            }
+            if (streak > 1) {
+                insightsList.push(`<div class="insight-item"><span class="insight-icon">🔥</span> You're on a <strong>${streak}-day streak</strong> of saving bookmarks!</div>`);
+            }
+            
+            if (insightsList.length === 0) {
+                insights.innerHTML = '<div style="color: var(--text-muted); text-align: center;">Save more bookmarks to see insights!</div>';
+            } else {
+                insights.innerHTML = insightsList.join('');
+            }
+        }
+        
+        window.setTimeRange = function(days) {
+            currentTimeRange = days;
+            document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+            const buttons = document.querySelectorAll('.filter-btn');
+            if (days === 7) buttons[0].classList.add('active');
+            if (days === 30) buttons[1].classList.add('active');
+            if (days === 90) buttons[2].classList.add('active');
+            renderActivityChart();
+        }
+
+        window.shareStats = function() {
+            const now = new Date();
+            const thirtyDaysAgo = new Date(now - 30 * 24 * 60 * 60 * 1000);
+            
+            // Get bookmarks from the last 30 days
+            const monthlyBookmarksList = allBookmarks.filter(b => b.timestamp && new Date(b.timestamp) > thirtyDaysAgo);
+            const monthlyCount = monthlyBookmarksList.length;
+            
+            let text = '';
+            let bookmarksForAuthorStats = [];
+            
+            // If user has activity this month, show monthly stats. Otherwise show all-time.
+            if (monthlyCount > 0) {
+                text = `I saved ${monthlyCount} casts this month using Farmark 📊`;
+                bookmarksForAuthorStats = monthlyBookmarksList;
+            } else {
+                text = `I have saved ${allBookmarks.length} casts using Farmark 📊`;
+                bookmarksForAuthorStats = allBookmarks;
+            }
+            
+            // Find top author based on the selected timeframe (month or all-time)
+            const authorCount = {};
+            bookmarksForAuthorStats.forEach(b => {
+                if (b.author && b.author.username) {
+                    authorCount[b.author.username] = (authorCount[b.author.username] || 0) + 1;
+                }
+            });
+            
+            const topAuthor = Object.entries(authorCount).sort((a, b) => b[1] - a[1])[0];
+            
+            if (topAuthor) {
+                text += `\n\nMy top read author is @${topAuthor[0]} with ${topAuthor[1]} casts.`;
+            }
+            
+            text += `\n\nCheck your stats 👇`;
+            const embedUrl = "https://farmark.vercel.app";
+            
+            // Use Warpcast intent
+            const url = `https://warpcast.com/~/compose?text=${encodeURIComponent(text)}&embeds[]=${encodeURIComponent(embedUrl)}`;
+            
+            // Try to open using SDK first (for mobile/frame context)
+            if (sdk && sdk.actions && sdk.actions.openUrl) {
+                sdk.actions.openUrl(url);
+            } else {
+                // Fallback for web browser
+                window.open(url, '_blank');
+            }
+        }
+        
+        function showError(message) {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('error').textContent = message;
+            document.getElementById('error').style.display = 'block';
+        }
+        
+        init();
+    </script>
+</body>
+</html>

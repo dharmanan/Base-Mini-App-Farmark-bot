@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Get Pro Membership</title>
+  <style>
+    :root {
+        --primary: #855DCD;
+        --primary-dark: #6442a3;
+        --secondary: #9F85FF;
+        --accent: #FFD700;
+        --bg-gradient: linear-gradient(135deg, #1a1b26 0%, #2a2b3d 100%);
+        --glass-bg: rgba(255, 255, 255, 0.1);
+        --glass-border: rgba(255, 255, 255, 0.2);
+        --text-main: #ffffff;
+        --text-muted: rgba(255, 255, 255, 0.7);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html {
+        background-color: #000;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg-gradient);
+      color: var(--text-main);
+      min-height: 100vh;
+      overflow-x: hidden;
+      overscroll-behavior-y: none;
+    }
+
+    /* Background Animation */
+    .bg-container {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: -1;
+        --c: #09f;
+        background-color: #000;
+        background-image: radial-gradient(4px 100px at 0px 235px, var(--c), #0000),
+            radial-gradient(4px 100px at 300px 235px, var(--c), #0000),
+            radial-gradient(1.5px 1.5px at 150px 117.5px, var(--c) 100%, #0000 150%),
+            radial-gradient(4px 100px at 0px 252px, var(--c), #0000),
+            radial-gradient(4px 100px at 300px 252px, var(--c), #0000),
+            radial-gradient(1.5px 1.5px at 150px 126px, var(--c) 100%, #0000 150%),
+            radial-gradient(4px 100px at 0px 150px, var(--c), #0000),
+            radial-gradient(4px 100px at 300px 150px, var(--c), #0000),
+            radial-gradient(1.5px 1.5px at 150px 75px, var(--c) 100%, #0000 150%),
+            radial-gradient(4px 100px at 0px 253px, var(--c), #0000),
+            radial-gradient(4px 100px at 300px 253px, var(--c), #0000),
+            radial-gradient(1.5px 1.5px at 150px 126.5px, var(--c) 100%, #0000 150%),
+            radial-gradient(4px 100px at 0px 204px, var(--c), #0000),
+            radial-gradient(4px 100px at 300px 204px, var(--c), #0000),
+            radial-gradient(1.5px 1.5px at 150px 102px, var(--c) 100%, #0000 150%),
+            radial-gradient(4px 100px at 0px 134px, var(--c), #0000),
+            radial-gradient(4px 100px at 300px 134px, var(--c), #0000),
+            radial-gradient(1.5px 1.5px at 150px 67px, var(--c) 100%, #0000 150%),
+            radial-gradient(4px 100px at 0px 179px, var(--c), #0000),
+            radial-gradient(4px 100px at 300px 179px, var(--c), #0000),
+            radial-gradient(1.5px 1.5px at 150px 89.5px, var(--c) 100%, #0000 150%),
+            radial-gradient(4px 100px at 0px 299px, var(--c), #0000),
+            radial-gradient(4px 100px at 300px 299px, var(--c), #0000),
+            radial-gradient(1.5px 1.5px at 150px 149.5px, var(--c) 100%, #0000 150%),
+            radial-gradient(4px 100px at 0px 215px, var(--c), #0000),
+            radial-gradient(4px 100px at 300px 215px, var(--c), #0000),
+            radial-gradient(1.5px 1.5px at 150px 107.5px, var(--c) 100%, #0000 150%),
+            radial-gradient(4px 100px at 0px 281px, var(--c), #0000),
+            radial-gradient(4px 100px at 300px 281px, var(--c), #0000),
+            radial-gradient(1.5px 1.5px at 150px 140.5px, var(--c) 100%, #0000 150%),
+            radial-gradient(4px 100px at 0px 158px, var(--c), #0000),
+            radial-gradient(4px 100px at 300px 158px, var(--c), #0000),
+            radial-gradient(1.5px 1.5px at 150px 79px, var(--c) 100%, #0000 150%),
+            radial-gradient(4px 100px at 0px 210px, var(--c), #0000),
+            radial-gradient(4px 100px at 300px 210px, var(--c), #0000),
+            radial-gradient(1.5px 1.5px at 150px 105px, var(--c) 100%, #0000 150%);
+        background-size:
+            300px 235px,
+            300px 235px,
+            300px 235px,
+            300px 252px,
+            300px 252px,
+            300px 252px,
+            300px 150px,
+            300px 150px,
+            300px 150px,
+            300px 253px,
+            300px 253px,
+            300px 253px,
+            300px 204px,
+            300px 204px,
+            300px 204px,
+            300px 134px,
+            300px 134px,
+            300px 134px,
+            300px 179px,
+            300px 179px,
+            300px 179px,
+            300px 299px,
+            300px 299px,
+            300px 299px,
+            300px 215px,
+            300px 215px,
+            300px 215px,
+            300px 281px,
+            300px 281px,
+            300px 281px,
+            300px 158px,
+            300px 158px,
+            300px 158px,
+            300px 210px,
+            300px 210px,
+            300px 210px;
+        animation: hi 150s linear infinite;
+    }
+
+    .bg-container::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background-image: radial-gradient(
+            circle at 50% 50%,
+            #0000 0,
+            #0000 2px,
+            hsl(0 0 4%) 2px
+        );
+        background-size: 8px 8px;
+        --f: blur(1em) brightness(6);
+        animation: hii 10s linear infinite;
+        pointer-events: none;
+    }
+
+    @keyframes hii {
+        0% { backdrop-filter: var(--f) hue-rotate(0deg); }
+        to { backdrop-filter: var(--f) hue-rotate(360deg); }
+    }
+
+    @keyframes hi {
+        0% { background-position: 0px 220px, 3px 220px, 151.5px 337.5px, 25px 24px, 28px 24px, 176.5px 150px, 50px 16px, 53px 16px, 201.5px 91px, 75px 224px, 78px 224px, 226.5px 350.5px, 100px 19px, 103px 19px, 251.5px 121px, 125px 120px, 128px 120px, 276.5px 187px, 150px 31px, 153px 31px, 301.5px 120.5px, 175px 235px, 178px 235px, 326.5px 384.5px, 200px 121px, 203px 121px, 351.5px 228.5px, 225px 224px, 228px 224px, 376.5px 364.5px, 250px 26px, 253px 26px, 401.5px 105px, 275px 75px, 278px 75px, 426.5px 180px; }
+        to { background-position: 0px 6800px, 3px 6800px, 151.5px 6917.5px, 25px 13632px, 28px 13632px, 176.5px 13758px, 50px 5416px, 53px 5416px, 201.5px 5491px, 75px 17175px, 78px 17175px, 226.5px 17301.5px, 100px 5119px, 103px 5119px, 251.5px 5221px, 125px 8428px, 128px 8428px, 276.5px 8495px, 150px 9876px, 153px 9876px, 301.5px 9965.5px, 175px 13391px, 178px 13391px, 326.5px 13540.5px, 200px 14741px, 203px 14741px, 351.5px 14848.5px, 225px 18770px, 228px 18770px, 376.5px 18910.5px, 250px 5082px, 253px 5082px, 401.5px 5161px, 275px 6375px, 278px 6375px, 426.5px 6480px; }
+    }
+
+    .main-wrapper {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        padding: 20px;
+    }
+
+    .container {
+      max-width: 500px;
+      width: 100%;
+      background: rgba(26, 27, 38, 0.8);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      border-radius: 24px;
+      padding: 32px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+      position: relative;
+      z-index: 10;
+    }
+
+    .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 24px;
+    }
+
+    .back-btn {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid var(--glass-border);
+        color: var(--text-muted);
+        padding: 8px 16px;
+        border-radius: 8px;
+        text-decoration: none;
+        font-size: 14px;
+        transition: all 0.2s;
+    }
+
+    .back-btn:hover {
+        background: var(--primary);
+        color: white;
+        border-color: var(--primary);
+    }
+
+    h1 {
+      font-size: 28px;
+      color: var(--text-main);
+      margin-bottom: 8px;
+      text-align: center;
+    }
+
+    .subtitle {
+        text-align: center;
+        color: var(--text-muted);
+        font-size: 14px;
+        margin-bottom: 24px;
+    }
+
+    .price {
+      text-align: center;
+      font-size: 48px;
+      font-weight: bold;
+      color: var(--secondary);
+      margin: 24px 0;
+      text-shadow: 0 0 20px rgba(159, 133, 255, 0.3);
+    }
+
+    .info-box {
+      background: rgba(0, 0, 0, 0.2);
+      padding: 20px;
+      border-radius: 16px;
+      margin: 24px 0;
+      font-size: 14px;
+      color: var(--text-muted);
+      border: 1px solid var(--glass-border);
+    }
+
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .info-row:last-child {
+      border-bottom: none;
+    }
+
+    .info-label {
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .info-value {
+      font-family: monospace;
+      font-size: 13px;
+      color: var(--secondary);
+    }
+
+    button {
+      width: 100%;
+      padding: 18px;
+      background: linear-gradient(135deg, #855DCD 0%, #9F85FF 100%);
+      color: white;
+      border: none;
+      border-radius: 16px;
+      font-size: 18px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 12px;
+      transition: all 0.3s;
+      box-shadow: 0 4px 15px rgba(133, 93, 205, 0.3);
+    }
+
+    button:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 25px rgba(133, 93, 205, 0.5);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      background: #4a5568;
+    }
+
+    .status {
+      margin-top: 20px;
+      padding: 16px;
+      border-radius: 12px;
+      text-align: center;
+      font-size: 14px;
+      display: none;
+      line-height: 1.5;
+    }
+
+    .status.info {
+      background: rgba(59, 130, 246, 0.1);
+      color: #60a5fa;
+      border: 1px solid rgba(59, 130, 246, 0.2);
+    }
+
+    .status.success {
+      background: rgba(16, 185, 129, 0.1);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.2);
+    }
+
+    .status.error {
+      background: rgba(239, 68, 68, 0.1);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.2);
+    }
+
+    .loading-spinner {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-radius: 50%;
+      border-top-color: white;
+      animation: spin 0.6s linear infinite;
+      margin-right: 8px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .tx-link {
+      display: inline-block;
+      margin-top: 12px;
+      color: var(--secondary);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .tx-link:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-container"></div>
+  
+  <div class="main-wrapper">
+    <div class="container">
+        <div class="header">
+            <a href="/" class="back-btn">← Back</a>
+            <div style="width: 60px;"></div> <!-- Spacer for centering -->
+        </div>
+
+        <h1>⭐ Pro Membership</h1>
+        <p class="subtitle">Unlock AI summaries, translations & more</p>
+        
+        <div class="price" id="price">0.0005 ETH</div>
+
+        <div class="info-box">
+        <div class="info-row">
+            <span class="info-label">Network:</span>
+            <span class="info-value">Base Mainnet</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Contract:</span>
+            <span class="info-value" id="contractAddr">Loading...</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Your FID:</span>
+            <span class="info-value" id="userFid">Loading...</span>
+        </div>
+        </div>
+
+        <button id="mintButton" onclick="handleMint()">
+        Mint Pro NFT
+        </button>
+
+        <div class="status" id="status"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import sdk from 'https://esm.sh/@farcaster/frame-sdk@0.0.35';
+
+    let context = null;
+    let contractAddress = '0x08944d1bdA93dA6157784ca40A7F45DAe832Dc5b';
+    let mintPrice = '0.0005';
+
+    async function init() {
+      try {
+        context = await sdk.context;
+        // console.log('Context loaded:', context);
+
+        document.getElementById('userFid').textContent = context.user.fid;
+        document.getElementById('contractAddr').textContent = 
+          contractAddress.slice(0, 6) + '...' + contractAddress.slice(-4);
+
+        // Check if already Pro
+        const checkRes = await fetch(`/api/nft/check-pro/${context.user.fid}`);
+        const checkData = await checkRes.json();
+        
+        if (checkData.isPro) {
+          showStatus('You already have Pro membership! 🎉<br><br><a href="/" style="display:inline-block;margin-top:12px;padding:10px 20px;background:white;color:#667eea;text-decoration:none;border-radius:8px;border:2px solid #667eea;font-weight:600;">← Back to Home</a>', 'success');
+          document.getElementById('mintButton').disabled = true;
+          document.getElementById('mintButton').textContent = '✓ Pro Member';
+          document.getElementById('mintButton').style.display = 'none';
+        }
+
+        await sdk.actions.ready();
+      } catch (error) {
+        console.error('Init error:', error);
+        showStatus('Failed to load. Please try again.', 'error');
+      }
+    }
+
+    function showStatus(message, type = 'info') {
+      const statusEl = document.getElementById('status');
+      statusEl.innerHTML = message;
+      statusEl.className = `status ${type}`;
+      statusEl.style.display = 'block';
+    }
+
+    window.handleMint = async function() {
+      const button = document.getElementById('mintButton');
+      button.disabled = true;
+      button.innerHTML = '<span class="loading-spinner"></span> Processing...';
+
+      try {
+        if (!context) {
+          throw new Error('Context not loaded');
+        }
+
+        showStatus('🔗 Connecting to wallet...', 'info');
+
+        // Get Ethereum provider from Farcaster SDK
+        const provider = await sdk.wallet.ethProvider;
+        
+        if (!provider) {
+          throw new Error('Wallet not available');
+        }
+
+        // console.log('Provider obtained:', provider);
+
+        // Request account access
+        const accounts = await provider.request({
+          method: 'eth_requestAccounts',
+          params: []
+        });
+
+        const userAddress = accounts[0];
+        // console.log('Connected wallet:', userAddress);
+
+        showStatus('💰 Please confirm the transaction in your wallet...', 'info');
+
+        // Prepare transaction data
+        const functionSelector = '0x96e0cf53'; // mintProAccess(uint256) - CORRECT SELECTOR
+        const paddedFid = context.user.fid.toString(16).padStart(64, '0');
+        const data = functionSelector + paddedFid;
+        
+        // Calculate value in wei
+        const valueInWei = BigInt(Math.floor(parseFloat(mintPrice) * 1e18));
+        const valueHex = '0x' + valueInWei.toString(16);
+
+        /* console.log('Transaction params:', {
+          from: userAddress,
+          to: contractAddress,
+          value: valueHex,
+          data: data
+        }); */
+
+        // Send transaction
+        const txHash = await provider.request({
+          method: 'eth_sendTransaction',
+          params: [{
+            from: userAddress,
+            to: contractAddress,
+            value: valueHex,
+            data: data,
+            gas: '0x30000' // 196608 gas limit
+          }]
+        });
+
+        // console.log('Transaction sent:', txHash);
+        
+        showStatus(
+          `⏳ Transaction sent! Waiting for confirmation...<br><a class="tx-link" href="https://basescan.org/tx/${txHash}" target="_blank">View on BaseScan →</a>`,
+          'info'
+        );
+
+        // Wait for confirmation
+        await waitForTransaction(provider, txHash);
+
+        showStatus('✅ Transaction confirmed! Verifying...', 'success');
+
+        // Verify on backend
+        const verifyRes = await fetch('/api/nft/verify-mint', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            txHash: txHash,
+            fid: context.user.fid
+          })
+        });
+
+        const verifyData = await verifyRes.json();
+        
+        if (!verifyRes.ok) {
+          console.error('Verification failed:', verifyData);
+          throw new Error(verifyData.details || verifyData.error || 'Backend verification failed');
+        }
+
+        if (verifyData.success) {
+          showStatus(
+            `🎉 Success! You're now a Pro member!<br>Token #${verifyData.tokenId}<br><a class="tx-link" href="https://basescan.org/tx/${txHash}" target="_blank">View on BaseScan →</a><br><br><a href="/" style="display:inline-block;margin-top:12px;padding:10px 20px;background:white;color:#667eea;text-decoration:none;border-radius:8px;border:2px solid #667eea;font-weight:600;">← Back to Home</a>`,
+            'success'
+          );
+          button.textContent = '✓ Pro Member';
+          button.style.display = 'none';
+        } else {
+          throw new Error('Backend verification failed');
+        }
+
+      } catch (error) {
+        console.error('Mint error:', error);
+        showStatus(`❌ Error: ${error.message || 'Transaction failed'}`, 'error');
+        button.disabled = false;
+        button.textContent = 'Try Again';
+      }
+    };
+
+    async function waitForTransaction(provider, txHash) {
+      return new Promise((resolve, reject) => {
+        let attempts = 0;
+        const maxAttempts = 60;
+
+        const interval = setInterval(async () => {
+          attempts++;
+          
+          try {
+            const receipt = await provider.request({
+              method: 'eth_getTransactionReceipt',
+              params: [txHash]
+            });
+
+            if (receipt) {
+              clearInterval(interval);
+              // console.log('Receipt:', receipt);
+              
+              if (receipt.status === '0x1') {
+                resolve(receipt);
+              } else {
+                reject(new Error('Transaction failed on chain'));
+              }
+            } else if (attempts >= maxAttempts) {
+              clearInterval(interval);
+              reject(new Error('Transaction timeout'));
+            }
+          } catch (error) {
+            clearInterval(interval);
+            reject(error);
+          }
+        }, 2000);
+      });
+    }
+
+    // Initialize on load
+    init();
+  </script>
+</body>
+</html>

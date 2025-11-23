@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Get Pro - Bookmark</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+      color: white;
+    }
+
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+
+    .header h1 {
+      font-size: 2.5em;
+      margin-bottom: 10px;
+    }
+
+    .header p {
+      font-size: 1.1em;
+      opacity: 0.9;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      border-radius: 20px;
+      padding: 30px;
+      margin-bottom: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .price-box {
+      text-align: center;
+      margin: 30px 0;
+    }
+
+    .price {
+      font-size: 3em;
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+
+    .price-label {
+      opacity: 0.8;
+      font-size: 1.1em;
+    }
+
+    .features {
+      list-style: none;
+      margin: 30px 0;
+    }
+
+    .features li {
+      padding: 15px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+    }
+
+    .features li:last-child {
+      border-bottom: none;
+    }
+
+    .features li::before {
+      content: "✓";
+      display: inline-block;
+      width: 30px;
+      height: 30px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 50%;
+      text-align: center;
+      line-height: 30px;
+      margin-right: 15px;
+      font-weight: bold;
+    }
+
+    .button {
+      width: 100%;
+      padding: 18px;
+      background: white;
+      color: #667eea;
+      border: none;
+      border-radius: 12px;
+      font-size: 1.2em;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.3s;
+      margin-top: 20px;
+    }
+
+    .button:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    }
+
+    .button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .status {
+      text-align: center;
+      padding: 15px;
+      margin-top: 20px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      font-size: 0.95em;
+    }
+
+    .status.success {
+      background: rgba(76, 175, 80, 0.2);
+    }
+
+    .status.error {
+      background: rgba(244, 67, 54, 0.2);
+    }
+
+    .loading {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 3px solid rgba(255,255,255,.3);
+      border-radius: 50%;
+      border-top-color: white;
+      animation: spin 1s ease-in-out infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .wallet-info {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 15px;
+      border-radius: 10px;
+      margin: 20px 0;
+      font-size: 0.9em;
+    }
+
+    .wallet-info strong {
+      display: block;
+      margin-bottom: 5px;
+    }
+
+    .back-button {
+      background: rgba(255, 255, 255, 0.2);
+      color: white;
+      padding: 12px 24px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 1em;
+      margin-bottom: 20px;
+    }
+
+    .back-button:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    .nft-preview {
+      width: 200px;
+      height: 200px;
+      margin: 20px auto;
+      border-radius: 15px;
+      overflow: hidden;
+      border: 3px solid rgba(255, 255, 255, 0.3);
+    }
+
+    .nft-preview img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <button class="back-button" onclick="window.location.href='/'">← Back to Home</button>
+
+    <div class="header">
+      <h1>📚 Pro Membership</h1>
+      <p>Unlock advanced features with Pro NFT</p>
+    </div>
+
+    <div class="card">
+      <div class="nft-preview">
+        <img id="nftImage" src="/api/nft-image/0" alt="Pro NFT">
+      </div>
+
+      <div class="price-box">
+        <div class="price" id="price">0.0005 ETH</div>
+        <div class="price-label">One-time purchase on Base Mainnet</div>
+      </div>
+
+      <ul class="features">
+        <li>🤖 AI-powered bookmark summaries</li>
+        <li>🔍 Advanced full-text search</li>
+        <li>📊 Analytics and insights</li>
+        <li>💾 Export bookmarks (JSON/CSV)</li>
+        <li>⭐ Priority support</li>
+        <li>🎯 Exclusive features first access</li>
+      </ul>
+
+      <div id="walletInfo" class="wallet-info" style="display: none;">
+        <strong>Connected Wallet:</strong>
+        <span id="walletAddress"></span>
+      </div>
+
+      <button id="mintButton" class="button" onclick="mintPro()">
+        Get Pro Membership
+      </button>
+
+      <div id="status" class="status" style="display: none;"></div>
+    </div>
+
+    <div class="card" style="font-size: 0.9em; opacity: 0.8;">
+      <strong>About Pro NFT:</strong>
+      <p style="margin-top: 10px;">
+        This is an ERC-721 NFT on Base Mainnet. 
+        One NFT per wallet = lifetime Pro access. 
+        Your Farcaster ID will be linked to your wallet automatically.
+      </p>
+      <p style="margin-top: 10px;">
+        <a href="https://basescan.org/address/0x08944d1bdA93dA6157784ca40A7F45DAe832Dc5b" 
+           target="_blank" 
+           style="color: white; text-decoration: underline;">
+          View Contract on BaseScan →
+        </a>
+      </p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { sdk } from 'https://esm.sh/@farcaster/miniapp-sdk';
+
+    let context = null;
+    let contractAddress = null;
+
+    async function init() {
+      try {
+        // Initialize Farcaster SDK
+        context = await sdk.context;
+        // console.log('Farcaster context:', context);
+
+        // Get mint info
+        const response = await fetch('/api/nft/mint-info');
+        const mintInfo = await response.json();
+        
+        // console.log('Mint info:', mintInfo);
+        
+        if (!mintInfo.contractAddress) {
+          throw new Error('Contract address not configured');
+        }
+        
+        contractAddress = mintInfo.contractAddress;
+        document.getElementById('price').textContent = `${mintInfo.mintPrice} ETH`;
+
+        // Check if user already has Pro
+        const proCheck = await fetch(`/api/nft/check-pro/${context.user.fid}`);
+        const proData = await proCheck.json();
+        
+        if (proData.isPro) {
+          showStatus('You already have Pro membership! 🎉', 'success');
+          document.getElementById('mintButton').disabled = true;
+          document.getElementById('mintButton').textContent = '✓ Pro Member';
+        }
+
+        await sdk.actions.ready();
+      } catch (error) {
+        console.error('Initialization error:', error);
+        showStatus('Failed to initialize. Please try again.', 'error');
+      }
+    }
+
+    async function mintPro() {
+      const button = document.getElementById('mintButton');
+      button.disabled = true;
+      button.innerHTML = '<span class="loading"></span> Processing...';
+
+      try {
+        if (!context || !contractAddress) {
+          throw new Error('Not initialized. Please refresh the page.');
+        }
+
+        // console.log('Starting mint with contract:', contractAddress);
+        showStatus('Opening wallet...', '');
+
+        // Get current mint price
+        const response = await fetch('/api/nft/mint-info');
+        const mintInfo = await response.json();
+
+        // CRITICAL FIX: Use getEthereumProvider() instead of direct ethProvider
+        const provider = await sdk.wallet.getEthereumProvider();
+        
+        if (!provider) {
+          throw new Error('Ethereum provider not available');
+        }
+        
+        const walletResponse = await provider.request({
+          method: 'eth_requestAccounts'
+        });
+
+        const userAddress = walletResponse[0];
+        // console.log('Connected wallet:', userAddress);
+        
+        document.getElementById('walletAddress').textContent = 
+          userAddress.substring(0, 6) + '...' + userAddress.substring(38);
+        document.getElementById('walletInfo').style.display = 'block';
+
+        // Check and switch to Base Mainnet if needed
+        showStatus('Checking network...', '');
+        
+        let chainId = await provider.request({
+          method: 'eth_chainId'
+        });
+        
+        // console.log('Current chain ID:', chainId);
+        
+        if (chainId !== '0x2105') {
+          showStatus('Please switch to Base Mainnet in your wallet...', '');
+          try {
+            await provider.request({
+              method: 'wallet_switchEthereumChain',
+              params: [{ chainId: '0x2105' }]
+            });
+            
+            // Verify switch was successful
+            chainId = await provider.request({
+              method: 'eth_chainId'
+            });
+            
+            if (chainId !== '0x2105') {
+              throw new Error('Network switch failed. Please manually switch to Base Mainnet.');
+            }
+            
+            // console.log('Switched to Base Mainnet successfully');
+          } catch (switchError) {
+            // Chain might not be added, try adding it
+            if (switchError.code === 4902) {
+              showStatus('Adding Base Mainnet...', '');
+              await provider.request({
+                method: 'wallet_addEthereumChain',
+                params: [{
+                  chainId: '0x2105',
+                  chainName: 'Base Mainnet',
+                  nativeCurrency: {
+                    name: 'Ethereum',
+                    symbol: 'ETH',
+                    decimals: 18
+                  },
+                  rpcUrls: ['https://mainnet.base.org'],
+                  blockExplorerUrls: ['https://basescan.org']
+                }]
+              });
+              
+              // Verify after adding
+              chainId = await provider.request({
+                method: 'eth_chainId'
+              });
+              
+              if (chainId !== '0x2105') {
+                throw new Error('Failed to add Base Mainnet');
+              }
+            } else {
+              throw switchError;
+            }
+          }
+        }
+
+        // console.log('Final chain ID before transaction:', chainId);
+
+        showStatus('Please confirm the transaction in your wallet...', '');
+
+        // Prepare mint transaction
+        const mintPrice = BigInt(Math.floor(parseFloat(mintInfo.mintPrice) * 1e18));
+        const txData = encodeMintFunction(context.user.fid);
+        
+        /* console.log('Transaction details:', {
+          to: contractAddress,
+          from: userAddress,
+          value: '0x' + mintPrice.toString(16),
+          data: txData,
+          gas: '0x30000' // 200k gas limit
+        }); */
+        
+        // Call mintProAccess function via proper provider
+        const txHash = await provider.request({
+          method: 'eth_sendTransaction',
+          params: [{
+            to: contractAddress,
+            from: userAddress,
+            value: '0x' + mintPrice.toString(16),
+            data: txData,
+            gas: '0x30000' // Add explicit gas limit
+          }]
+        });
+
+        // console.log('Transaction hash:', txHash);
+        showStatus('Transaction sent! Waiting for confirmation...', '');
+        
+        // Wait for transaction confirmation
+        await waitForTransaction(txHash, provider);
+
+        // Verify mint on backend
+        const verifyResponse = await fetch('/api/nft/verify-mint', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            txHash: txHash,
+            fid: context.user.fid
+          })
+        });
+
+        const verifyData = await verifyResponse.json();
+
+        if (verifyData.success) {
+          showStatus(`🎉 Success! You're now a Pro member! Token #${verifyData.tokenId}`, 'success');
+          button.textContent = '✓ Pro Member';
+          
+          // Redirect to home after 3 seconds
+          setTimeout(() => {
+            window.location.href = '/';
+          }, 3000);
+        } else {
+          throw new Error('Verification failed');
+        }
+
+      } catch (error) {
+        console.error('Mint error:', error);
+        showStatus('❌ Transaction failed: ' + error.message, 'error');
+        button.disabled = false;
+        button.textContent = 'Try Again';
+      }
+    }
+
+    // Encode the mintProAccess(uint256 fid) function call
+    function encodeMintFunction(fid) {
+      // Function signature: mintProAccess(uint256)
+      const functionSignature = '0x8b3f7d7e'; // keccak256("mintProAccess(uint256)")[:4]
+      const paddedFid = fid.toString(16).padStart(64, '0');
+      return functionSignature + paddedFid;
+    }
+
+    async function waitForTransaction(txHash, provider) {
+      return new Promise((resolve, reject) => {
+        let attempts = 0;
+        const maxAttempts = 60; // 1 minute max
+
+        const interval = setInterval(async () => {
+          attempts++;
+          
+          try {
+            const receipt = await provider.request({
+              method: 'eth_getTransactionReceipt',
+              params: [txHash]
+            });
+
+            if (receipt) {
+              clearInterval(interval);
+              if (receipt.status === '0x1') {
+                resolve(receipt);
+              } else {
+                reject(new Error('Transaction failed'));
+              }
+            } else if (attempts >= maxAttempts) {
+              clearInterval(interval);
+              reject(new Error('Transaction timeout'));
+            }
+          } catch (error) {
+            clearInterval(interval);
+            reject(error);
+          }
+        }, 2000); // Check every 2 seconds
+      });
+    }
+
+    function showStatus(message, type) {
+      const status = document.getElementById('status');
+      status.textContent = message;
+      status.className = 'status ' + type;
+      status.style.display = 'block';
+    }
+
+    // Make mintPro global
+    window.mintPro = mintPro;
+
+    // Initialize on load
+    init();
+  </script>
+</body>
+</html>

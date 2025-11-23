@@ -1,0 +1,2081 @@
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const axios = require('axios');
+const path = require('path');
+const { sql } = require('@vercel/postgres');
+const { initializeDatabase } = require('./db');
+const { getUser, getCast, fetchBulkCasts, sendDirectMessage, publishCast } = require('./neynar');
+const { generateSummary, translateToTurkish } = require('./ai');
+const summaryCache = require('./cache');
+const alertSystem = require('./alerts');
+const { hasProNFT, getFidFromWallet, getMintPrice, verifyMintTransaction } = require('./nft');
+const { requirePro, checkPro } = require('./pro-middleware');
+const { getJoinDate, formatDate, getRelativeTime, MAX_FID_ESTIMATE } = require('./fid-mapper');
+
+const app = express();
+
+// 🚨 CRITICAL: COMPREHENSIVE CORS STRUCTURE (For Farcaster servers)
+const corsOptions = {
+  origin: '*', // Tüm kaynaklar izinli
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+  allowedHeaders: [
+    'Content-Type', 
+    'Authorization', 
+    'X-Requested-With', 
+    'Accept', 
+    'Accept-Version',
+    'Content-Length',
+    'Content-MD5',
+    'Date',
+    'X-Api-Version',
+    'X-CSRF-Token'
+  ],
+  credentials: false,
+  optionsSuccessStatus: 200
+};
+
+app.use(cors(corsOptions));
+app.use(express.json());
+
+// Serve static files from public directory
+app.use(express.static(path.join(__dirname, 'public')));
+// Serve static files from dist directory (React builds)
+app.use(express.static(path.join(__dirname, 'dist')));
+
+const PORT = process.env.PORT || 3000;
+
+// ============================================
+// INSTALL ACTION FRAME
+// ============================================
+// ROOT - Serve Mini App
+// ============================================
+// ROOT - Serve Mini App
+// ============================================
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+// ============================================
+// LIBRARY - User's saved bookmarks
+// ============================================
+app.get('/library', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'library.html'));
+});
+
+// ============================================
+// ANALYTICS - Pro analytics dashboard
+// ============================================
+app.get('/analytics', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'analytics.html'));
+});
+
+// ============================================
+// SAVE CAST - Manual cast saving page
+// ============================================
+app.get('/save-cast', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'save-cast.html'));
+});
+
+// ============================================
+// BOOKMARKLET - One-click save bookmarklet installation
+// ============================================
+app.get('/bookmarklet', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'bookmarklet.html'));
+});
+
+// ============================================
+// PRO - Get Pro membership page (Simple vanilla JS)
+// ============================================
+app.get('/pro', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'pro-simple.html'));
+});
+
+// ============================================
+// FRAME - Farcaster Frame for saving bookmarks
+// ============================================
+app.get('/frame', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'frame.html'));
+});
+
+// Frame image endpoint
+app.get('/api/frame-image', (req, res) => {
+  // Return SVG image for frame
+  const svg = `
+    <svg width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" style="stop-color:#667eea;stop-opacity:1" />
+          <stop offset="100%" style="stop-color:#764ba2;stop-opacity:1" />
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="630" fill="url(#grad)"/>
+      <text x="600" y="280" font-family="Arial, sans-serif" font-size="80" fill="white" text-anchor="middle" font-weight="bold">
+        💾 Farcaster Assistant
+      </text>
+      <text x="600" y="380" font-family="Arial, sans-serif" font-size="40" fill="white" text-anchor="middle" opacity="0.9">
+        Save this cast to your bookmarks
+      </text>
+      <text x="600" y="480" font-family="Arial, sans-serif" font-size="30" fill="white" text-anchor="middle" opacity="0.7">
+        Click below to save • Pro members get AI summaries
+      </text>
+    </svg>
+  `;
+
+  res.setHeader('Content-Type', 'image/svg+xml');
+  res.send(svg);
+});
+
+// Frame save action endpoint
+app.post('/api/frame/save', async (req, res) => {
+  try {
+    // console.log('[FRAME] Request received:', JSON.stringify(req.body, null, 2));
+
+    const { untrustedData, trustedData } = req.body;
+
+    if (!untrustedData || !untrustedData.fid) {
+      // console.log('[FRAME] ❌ Missing FID');
+      return res.status(400).json({
+        message: 'Invalid frame request'
+      });
+    }
+
+    const userFid = untrustedData.fid;
+
+    // castId can be either a string (hash) or object with hash property
+    let castHash = typeof untrustedData.castId === 'string'
+      ? untrustedData.castId
+      : untrustedData.castId?.hash;
+
+    // console.log('[FRAME] FID:', userFid);
+    // console.log('[FRAME] Cast ID (raw):', untrustedData.castId);
+    // console.log('[FRAME] Cast Hash (extracted):', castHash);
+
+    if (!castHash) {
+      // console.log('[FRAME] ❌ No cast hash found');
+      return res.status(400).json({
+        message: 'No cast to save'
+      });
+    }
+
+    // console.log('[FRAME] 📡 Fetching cast from Neynar...');
+
+    // Fetch cast details
+    const cast = await getCast(castHash);
+
+    if (!cast || !cast.text) {
+      // console.log('[FRAME] Cannot fetch cast from Neynar');
+      // Return frame with error message
+      return res.status(200).json({
+        image: 'https://farmark.vercel.app/api/frame-error',
+        buttons: [
+          { label: '🔄 Try Again', action: 'post' }
+        ]
+      });
+    }
+
+    // console.log('[FRAME] Cast text:', cast.text.substring(0, 50) + '...');
+    // console.log('[FRAME] Author:', cast.author?.username);
+
+    // Extract hashtags
+    const hashtags = cast.text.match(/#\w+/g) || [];
+
+    // Ensure user exists
+    await sql`
+      INSERT INTO users (fid, created_at)
+      VALUES (${userFid}, NOW())
+      ON CONFLICT (fid) DO NOTHING
+    `;
+
+    // Save bookmark with FULL hash from Neynar
+    const fullHash = cast.hash || castHash;
+
+    await sql`
+      INSERT INTO bookmarks (user_fid, cast_hash, cast_text, author_fid, author_username, tags, saved_at)
+      VALUES (
+        ${userFid},
+        ${fullHash},
+        ${cast.text},
+        ${cast.author?.fid || 0},
+        ${cast.author?.username || 'unknown'},
+        ${hashtags},
+        NOW()
+      )
+      ON CONFLICT (user_fid, cast_hash) 
+      DO UPDATE SET saved_at = NOW()
+    `;
+
+    // console.log('[FRAME] Saved cast ' + fullHash + ' for user ' + userFid);
+
+    // Check if Pro user
+    const proCheck = await sql`
+      SELECT fid FROM pro_users WHERE fid = ${userFid} LIMIT 1
+    `;
+    const isPro = proCheck.rows.length > 0;
+
+    // Return success frame
+    return res.status(200).json({
+      image: isPro
+        ? 'https://farmark.vercel.app/api/frame-success-pro'
+        : 'https://farmark.vercel.app/api/frame-success',
+      buttons: [
+        { label: '📚 View Library', action: 'link', target: 'https://farmark.vercel.app/library' },
+        { label: isPro ? '📊 Analytics' : '👑 Get Pro', action: 'link', target: isPro ? 'https://farmark.vercel.app/analytics' : 'https://farmark.vercel.app/pro' }
+      ]
+    });
+
+  } catch (error) {
+    console.error('[FRAME] Error:', error.message);
+    console.error('[FRAME] Stack:', error.stack);
+
+    // Return error frame
+    return res.status(200).json({
+      image: 'https://farmark.vercel.app/api/frame-error',
+      buttons: [
+        { label: '🔄 Try Again', action: 'post' }
+      ]
+    });
+  }
+});
+
+// Frame success image
+app.get('/api/frame-success', (req, res) => {
+  const svg = `
+    <svg width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" style="stop-color:#10b981;stop-opacity:1" />
+          <stop offset="100%" style="stop-color:#059669;stop-opacity:1" />
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="630" fill="url(#grad)"/>
+      <text x="600" y="250" font-family="Arial, sans-serif" font-size="120" fill="white" text-anchor="middle">
+        ✅
+      </text>
+      <text x="600" y="380" font-family="Arial, sans-serif" font-size="60" fill="white" text-anchor="middle" font-weight="bold">
+        Saved to Bookmarks!
+      </text>
+      <text x="600" y="480" font-family="Arial, sans-serif" font-size="35" fill="white" text-anchor="middle" opacity="0.9">
+        View your library or get Pro for AI summaries
+      </text>
+    </svg>
+  `;
+
+  res.setHeader('Content-Type', 'image/svg+xml');
+  res.send(svg);
+});
+
+// Frame success image for Pro users
+app.get('/api/frame-success-pro', (req, res) => {
+  const svg = `
+    <svg width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" style="stop-color:#fbbf24;stop-opacity:1" />
+          <stop offset="100%" style="stop-color:#f59e0b;stop-opacity:1" />
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="630" fill="url(#grad)"/>
+      <text x="600" y="220" font-family="Arial, sans-serif" font-size="100" fill="white" text-anchor="middle">
+        ✅ 👑
+      </text>
+      <text x="600" y="350" font-family="Arial, sans-serif" font-size="60" fill="white" text-anchor="middle" font-weight="bold">
+        Saved with Pro Features!
+      </text>
+      <text x="600" y="450" font-family="Arial, sans-serif" font-size="35" fill="white" text-anchor="middle" opacity="0.9">
+        AI summary will be generated automatically
+      </text>
+      <text x="600" y="520" font-family="Arial, sans-serif" font-size="30" fill="white" text-anchor="middle" opacity="0.8">
+        Check your analytics dashboard for insights
+      </text>
+    </svg>
+  `;
+
+  res.setHeader('Content-Type', 'image/svg+xml');
+  res.send(svg);
+});
+
+// Frame error image
+app.get('/api/frame-error', (req, res) => {
+  const svg = `
+    <svg width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" style="stop-color:#ef4444;stop-opacity:1" />
+          <stop offset="100%" style="stop-color:#dc2626;stop-opacity:1" />
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="630" fill="url(#grad)"/>
+      <text x="600" y="250" font-family="Arial, sans-serif" font-size="120" fill="white" text-anchor="middle">
+        ❌
+      </text>
+      <text x="600" y="380" font-family="Arial, sans-serif" font-size="60" fill="white" text-anchor="middle" font-weight="bold">
+        Oops! Something went wrong
+      </text>
+      <text x="600" y="480" font-family="Arial, sans-serif" font-size="35" fill="white" text-anchor="middle" opacity="0.9">
+        Please try again
+      </text>
+    </svg>
+  `;
+
+  res.setHeader('Content-Type', 'image/svg+xml');
+  res.send(svg);
+});
+
+// Fallback to other versions
+app.get('/pro-wagmi', (req, res) => {
+  res.sendFile(path.join(__dirname, 'dist', 'public', 'pro-wagmi.html'));
+});
+
+app.get('/pro-react', (req, res) => {
+  res.sendFile(path.join(__dirname, 'dist', 'public', 'pro-react.html'));
+});
+
+app.get('/pro-old', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'pro.html'));
+});
+
+// ============================================
+// FARCASTER MANIFEST
+// ============================================
+app.get('/farcaster.json', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'farcaster.json'));
+});
+
+app.get('/.well-known/farcaster.json', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'farcaster.json'));
+});
+
+// ============================================
+// DYNAMIC ACTION DEFINITION - REMOVED
+// ============================================
+// app.get('/farmark-action.json', (req, res) => { ... });
+
+// ============================================
+// CAST ACTION JSON - Explicit Route - REMOVED
+// ============================================
+// app.get('/farmark-action.json', (req, res) => { ... });
+// ...existing code...
+// Removed duplicate route
+// ...existing code...
+
+// ============================================
+// API INFO ENDPOINT
+// ============================================
+app.get('/api', (req, res) => {
+  res.json({
+    status: 'ok',
+    message: 'Farcaster Bot Assistant API',
+    version: '1.0.1',
+    deployedAt: new Date().toISOString(),
+    endpoints: {
+      health: 'GET /health',
+      webhooks: 'POST /api/webhooks/mentions',
+      bookmarks: 'GET /api/get-bookmarks',
+      addBookmark: 'POST /api/add-bookmark',
+      summaries: 'POST /api/pro-command',
+      analytics: 'GET /api/analytics',
+      cache: {
+        stats: 'GET /api/cache/stats',
+        clear: 'POST /api/cache/clear'
+      },
+      alerts: {
+        history: 'GET /api/alerts/history',
+        quota: 'GET /api/alerts/quota/:userFid'
+      },
+      cron: 'POST /api/cron/send-summaries'
+    }
+  });
+});
+
+// ============================================
+// 1. /api/webhooks/mentions
+// ============================================
+app.post('/api/webhooks/mentions', async (req, res) => {
+  try {
+    const { data } = req.body;
+
+    // console.log('Webhook received:', JSON.stringify(req.body, null, 2));
+
+    // Neynar webhook format
+    if (!data || !data.author || !data.author.fid) {
+      return res.status(400).json({ error: 'Invalid webhook data format' });
+    }
+
+    const userFid = data.author.fid; // Person who mentioned us
+    const mentionText = data.text || '';
+
+    // Check if this is a "save" command
+    if (!mentionText.toLowerCase().includes('save')) {
+      return res.json({ success: true, message: 'Not a save command' });
+    }
+
+    // Get the parent cast (the cast being replied to)
+    const parentCastHash = data.parent_hash;
+
+    if (!parentCastHash) {
+      return res.status(400).json({ error: 'No parent cast to save' });
+    }
+
+    // console.log(`User ${userFid} wants to save cast ${parentCastHash}`);
+
+    // Fetch parent cast details
+    const parentCast = await getCast(parentCastHash);
+
+    if (!parentCast) {
+      return res.status(404).json({ error: 'Parent cast not found' });
+    }
+
+    // Extract hashtags from parent cast
+    const tags = parentCast.text.match(/#\w+/g) || [];
+
+    // Ensure user exists
+    await sql`
+      INSERT INTO users (fid, created_at)
+      VALUES (${userFid}, NOW())
+      ON CONFLICT (fid) DO NOTHING
+    `;
+
+    // Save the parent cast to bookmarks
+    await sql`
+      INSERT INTO bookmarks (user_fid, cast_hash, cast_text, author_fid, author_username, tags, saved_at)
+      VALUES (
+        ${userFid},
+        ${parentCastHash},
+        ${parentCast.text},
+        ${parentCast.author.fid},
+        ${parentCast.author.username},
+        ${tags},
+        NOW()
+      )
+      ON CONFLICT (user_fid, cast_hash) 
+      DO UPDATE SET saved_at = NOW()
+    `;
+
+    // console.log(`✅ Cast ${parentCastHash} saved for user ${userFid}`);
+
+    // Invalidate cache
+    summaryCache.invalidate(userFid);
+
+    res.json({
+      success: true,
+      message: 'Cast saved to your library!',
+      castHash: parentCastHash
+    });
+  } catch (error) {
+    console.error('Webhook error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================
+// 2. /api/cron/send-summaries
+// ============================================
+app.post('/api/cron/send-summaries', async (req, res) => {
+  try {
+    // Get unsent notifications
+    const result = await sql`
+      SELECT DISTINCT author_fid, COUNT(*) as count
+      FROM notification_queue
+      WHERE status = 'pending'
+      GROUP BY author_fid
+      LIMIT 100
+    `;
+
+    const notifications = result.rows;
+
+    for (const notification of notifications) {
+      const { author_fid, count } = notification;
+
+      // Build bulk message
+      const message = `🎉 ${count} of your posts have been saved! Check them in @farmark library.`;
+
+      // Send DM
+      await sendDirectMessage(author_fid, message);
+
+      // Update status
+      await sql`
+        UPDATE notification_queue
+        SET status = 'sent', sent_at = now()
+        WHERE author_fid = ${author_fid} AND status = 'pending'
+      `;
+    }
+
+    res.json({ success: true, sent: notifications.length });
+  } catch (error) {
+    console.error('Cron error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================
+// Database Migration Endpoint (Admin Only)
+// ============================================
+app.post('/api/admin/add-ai-summary-column', async (req, res) => {
+  try {
+    const { adminKey } = req.body;
+
+    if (adminKey !== process.env.ADMIN_KEY) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+
+    await sql`
+      ALTER TABLE bookmarks 
+      ADD COLUMN IF NOT EXISTS ai_summary TEXT;
+    `;
+
+    // Verify
+    const result = await sql`
+      SELECT column_name 
+      FROM information_schema.columns 
+      WHERE table_name = 'bookmarks' AND column_name = 'ai_summary';
+    `;
+
+    res.json({
+      success: true,
+      columnExists: result.rows.length > 0
+    });
+  } catch (error) {
+    console.error('Migration error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================
+// 2.5 /api/add-bookmark (for testing)
+// ============================================
+app.options('/api/add-bookmark', (req, res) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type');
+  res.sendStatus(200);
+});
+
+app.post('/api/add-bookmark', async (req, res) => {
+  // CORS headers for bookmarklet
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type');
+
+  try {
+    // v7: Backend akıllı - Neynar'a URL ile sor, Neynar hash'i döndürecek
+    const { userFid, url, castHash, castText, authorFid, authorUsername, tags } = req.body;
+
+    if (!userFid || (!url && !castHash)) {
+      return res.status(400).json({ error: 'userFid and (url or castHash) required' });
+    }
+
+    let finalCastHash = castHash || '';
+    let finalCastText = castText || 'Cast';
+    let finalAuthorFid = authorFid || 0;
+    let finalAuthorUsername = authorUsername || 'unknown';
+
+    // console.log('[add-bookmark] Request received');
+    // console.log('[add-bookmark] FID:', userFid);
+    // console.log('[add-bookmark] URL:', url);
+    // console.log('[add-bookmark] Hash:', castHash);
+    // console.log('[add-bookmark] Tags received:', tags, 'Type:', typeof tags, 'Is Array:', Array.isArray(tags));
+
+    // STEP 1: Fetch cast from Neynar (with URL or Hash!)
+    if (!castText && (url || castHash)) {
+      const lookupValue = url || castHash;
+      // console.log('[add-bookmark] 📡 Fetching cast from Neynar with:', lookupValue);
+
+      try {
+        const cast = await getCast(lookupValue);
+
+        if (cast && cast.text) {
+          // console.log('[add-bookmark] ✅ Got cast from Neynar');
+          finalCastText = cast.text;
+          finalCastHash = cast.hash || finalCastHash;
+          finalAuthorFid = cast.author?.fid || 0;
+          finalAuthorUsername = cast.author?.username || 'unknown';
+          // console.log('[add-bookmark] Cast hash from Neynar:', finalCastHash);
+          // console.log('[add-bookmark] Author:', finalAuthorUsername);
+        } else {
+          console.warn('[add-bookmark] ⚠️  Neynar returned no cast');
+          finalCastText = 'Cast content not available';
+        }
+      } catch (neynarError) {
+        console.error('[add-bookmark] ⚠️  Neynar error:', neynarError.message);
+        finalCastText = 'Cast content not available';
+      }
+    }
+
+    // If hash is still missing, try to extract manually from URL (fallback)
+    if (!finalCastHash && url) {
+      const match = url.match(/(0x[a-f0-9]+)/i);
+      if (match) {
+        finalCastHash = match[1];
+        // console.log('[add-bookmark] Extracted hash from URL:', finalCastHash);
+      }
+    }
+
+    if (!finalCastHash) {
+      return res.status(400).json({ error: 'Could not determine cast hash' });
+    }
+
+    // STEP 2: Extract hashtags
+    const castTags = tags && tags.length > 0 ? tags : (finalCastText.match(/#\w+/g) || []);
+    console.log('[add-bookmark] Final tags to save:', castTags);
+
+    // STEP 3: Add User
+    await sql`
+      INSERT INTO users (fid, created_at)
+      VALUES (${userFid}, NOW())
+      ON CONFLICT (fid) DO NOTHING
+    `;
+
+    // STEP 4: Save Bookmark
+    const result = await sql`
+      INSERT INTO bookmarks (user_fid, cast_hash, cast_text, author_fid, author_username, tags, saved_at)
+      VALUES (
+        ${userFid}, 
+        ${finalCastHash}, 
+        ${finalCastText},
+        ${finalAuthorFid},
+        ${finalAuthorUsername},
+        ${castTags}, 
+        NOW()
+      )
+      RETURNING *;
+    `;
+
+    console.log('[add-bookmark] ✅ Bookmark saved:', finalCastHash);
+    res.json({
+      success: true,
+      bookmark: result.rows[0],
+      message: 'Cast saved successfully!'
+    });
+  } catch (error) {
+    console.error('[add-bookmark] ❌ Error:', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================
+// USER INFO ENDPOINT
+// ============================================
+app.get('/api/user-info/:fid', async (req, res) => {
+  try {
+    const { fid } = req.params;
+    const fidNum = parseInt(fid);
+    const user = await getUser(fid);
+    
+    // Fetch extra data from Warpcast (specifically for publicSpamLabel)
+    let warpcastExtras = {};
+    try {
+      const warpResponse = await axios.get(`https://api.warpcast.com/v2/user?fid=${fid}`);
+      if (warpResponse.data?.result?.extras) {
+        warpcastExtras = warpResponse.data.result.extras;
+      }
+    } catch (wError) {
+      console.warn(`Warpcast API fetch failed for FID ${fid}:`, wError.message);
+    }
+    
+    // Calculate join date and relative time
+    const joinDate = getJoinDate(fidNum);
+    const joinedDateStr = formatDate(joinDate);
+    const relativeTime = getRelativeTime(joinDate);
+    
+    // Calculate percentage of users joined after
+    // Formula: (MAX_FID - UserFID) / MAX_FID * 100
+    const percentageAfter = Math.max(0, Math.min(100, ((MAX_FID_ESTIMATE - fidNum) / MAX_FID_ESTIMATE) * 100)).toFixed(1);
+
+    // Extract Spam Label
+    // Priority: Warpcast > Neynar
+    let spamLabel = null;
+    
+    // Check Warpcast first (format: "2 (unlikely to engage in spammy behavior)")
+    if (warpcastExtras.publicSpamLabel) {
+      const match = warpcastExtras.publicSpamLabel.match(/^(\d)/);
+      if (match) {
+        spamLabel = parseInt(match[1]);
+      }
+    }
+    
+    // Fallback to Neynar if not found
+    if (spamLabel === null && user) {
+      spamLabel = user.publicSpamLabel || user.experimental?.publicSpamLabel || null;
+    }
+
+    if (!user) {
+      console.warn(`Could not fetch user info for ${fid}`);
+      return res.json({
+        fid: fidNum,
+        username: 'user',
+        displayName: 'User',
+        pfpUrl: null,
+        followerCount: '-',
+        followingCount: '-',
+        activeStatus: 'unknown',
+        joinedDate: joinedDateStr,
+        relativeTime: relativeTime,
+        percentageAfter: percentageAfter
+      });
+    }
+
+    res.json({
+      fid: user.fid,
+      username: user.username,
+      displayName: user.display_name,
+      pfpUrl: user.pfp_url,
+      followerCount: user.follower_count,
+      followingCount: user.following_count,
+      score: user.score || user.experimental?.neynar_user_score || 0,
+      activeStatus: user.active_status,
+      verifications: user.verifications,
+      profile: user.profile,
+      joinedDate: joinedDateStr,
+      relativeTime: relativeTime,
+      percentageAfter: percentageAfter,
+      spamLabel: spamLabel
+    });
+  } catch (error) {
+    console.error('User info error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================
+// 3. /api/get-bookmarks
+// ============================================
+app.get('/api/get-bookmarks', async (req, res) => {
+  try {
+    const { fid, query, tag } = req.query;
+
+    if (!fid) {
+      return res.status(400).json({ error: 'fid required' });
+    }
+
+    let bookmarks;
+
+    try {
+      if (query) {
+        // Full-text search
+        bookmarks = await sql`
+          SELECT * FROM bookmarks
+          WHERE user_fid = ${fid} 
+            AND cast_text ILIKE ${'%' + query + '%'}
+            AND cast_text IS NOT NULL 
+            AND cast_text != '' 
+            AND cast_text NOT ILIKE '%not available%'
+            AND cast_text NOT LIKE 'Cast'
+            AND cast_text NOT LIKE 'Cast...'
+            AND author_username IS NOT NULL
+            AND author_username != 'unknown'
+          ORDER BY saved_at DESC
+        `;
+      } else if (tag) {
+        // Tag filtering
+        bookmarks = await sql`
+          SELECT * FROM bookmarks
+          WHERE user_fid = ${fid} 
+            AND ${tag} = ANY(tags)
+            AND cast_text IS NOT NULL 
+            AND cast_text != '' 
+            AND cast_text NOT ILIKE '%not available%'
+            AND cast_text NOT LIKE 'Cast'
+            AND cast_text NOT LIKE 'Cast...'
+            AND author_username IS NOT NULL
+            AND author_username != 'unknown'
+          ORDER BY saved_at DESC
+        `;
+      } else {
+        // All bookmarks
+        bookmarks = await sql`
+          SELECT * FROM bookmarks
+          WHERE user_fid = ${fid}
+            AND cast_text IS NOT NULL 
+            AND cast_text != '' 
+            AND cast_text NOT ILIKE '%not available%'
+            AND cast_text NOT LIKE 'Cast'
+            AND cast_text NOT LIKE 'Cast...'
+            AND author_username IS NOT NULL
+            AND author_username != 'unknown'
+          ORDER BY saved_at DESC
+        `;
+      }
+
+      // CRITICAL CHECK: If no bookmarks exist, return empty array
+      if (bookmarks.rows.length === 0) {
+        console.log(`ℹ️ FID ${fid} için kayıtlı cast bulunamadı.`);
+        return res.json({ bookmarks: [] });
+      }
+
+      // ========== DATA FORMAT MAPPING ==========
+      // Frontend ve Backend arasında veri formatını uyumlaştır
+      // Database columns -> Frontend expected format
+      const formattedBookmarks = bookmarks.rows
+        .filter((bookmark) => {
+          // Completely corrupted bookmarks'ı filtrele
+          if (bookmark.author_username === 'unknown' &&
+            (!bookmark.cast_hash || bookmark.cast_hash === '0x0' || bookmark.cast_hash === '0x')) {
+            console.log(`[get-bookmarks] ❌ Corrupted bookmark filtered: ID ${bookmark.id}`);
+            return false;
+          }
+          return true;
+        })
+        .map((row) => ({
+          // Frontend expected format
+          id: row.id,
+          hash: row.cast_hash,
+
+          // TEXT MAPPING: Database 'cast_text' -> Frontend 'text'
+          text: row.cast_text || 'Content could not be loaded',
+
+          // AUTHOR MAPPING: Database columns -> Frontend 'author' object
+          author: {
+            username: row.author_username || 'unknown',
+            fid: row.author_fid,
+            pfp_url: row.author_fid ? `https://client.warpcast.com/v2/avatar?fid=${row.author_fid}` : null,
+            display_name: row.author_username || 'Unknown User'
+          },
+
+          // Other fields
+          timestamp: row.saved_at || row.created_at,
+          ai_summary: row.ai_summary,
+          tags: row.tags || []
+        }));
+
+      console.log(`✅ Sending ${formattedBookmarks.length} bookmarks for ${fid}.`);
+
+      // Return formatted bookmarks
+      res.json({ bookmarks: formattedBookmarks });
+    } catch (dbError) {
+      console.warn('Database not available:', dbError.message);
+      res.json({ bookmarks: [] });
+    }
+  } catch (error) {
+    console.error('Get bookmarks error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================
+// 4. /api/pro-command
+// ============================================
+app.post('/api/pro-command', async (req, res) => {
+  try {
+    const { userFid, castHash, command } = req.body;
+
+    if (!userFid || !castHash || !command) {
+      return res.status(400).json({ error: 'Invalid data' });
+    }
+
+    // Check if user is pro
+    const userResult = await sql`
+      SELECT is_pro_user FROM users WHERE fid = ${userFid}
+    `;
+    const isPro = userResult.rows.length > 0 && userResult.rows[0].is_pro_user;
+
+    // TEMPORARY: Allow 'translate' for everyone, but restrict 'add-summary' to Pro users
+    if (command === 'add-summary' && !isPro) {
+      return res.status(403).json({ error: 'Not a pro user' });
+    }
+
+    if (command === 'add-summary') {
+      // Generate AI summary for a single bookmark
+      try {
+        const bookmark = await sql`
+          SELECT * FROM bookmarks
+          WHERE user_fid = ${userFid} AND cast_hash = ${castHash}
+          LIMIT 1
+        `;
+
+        if (!bookmark.rows.length) {
+          return res.status(404).json({ error: 'Bookmark not found' });
+        }
+
+        const castText = bookmark.rows[0].cast_text;
+        const startTime = Date.now();
+
+        let summary;
+        try {
+          summary = await generateSummary([castText]);
+        } catch (aiError) {
+          console.error('AI generation failed, using fallback:', aiError.message);
+          // Fallback: create simple summary
+          summary = castText.length > 150
+            ? castText.substring(0, 147) + '...'
+            : castText;
+        }
+
+        const duration = Date.now() - startTime;
+
+        if (summary) {
+          // Update bookmark with AI summary
+          await sql`
+            UPDATE bookmarks
+            SET ai_summary = ${summary}
+            WHERE user_fid = ${userFid} AND cast_hash = ${castHash}
+          `;
+
+          // Log command
+          await sql`
+            INSERT INTO pro_commands (user_fid, command, success, duration_ms)
+            VALUES (${userFid}, 'add-summary', true, ${duration})
+          `;
+
+          return res.json({
+            success: true,
+            summary,
+            message: 'AI summary added to bookmark'
+          });
+        } else {
+          return res.status(503).json({
+            error: 'AI service temporarily unavailable',
+            retryAfter: 300
+          });
+        }
+      } catch (aiError) {
+        console.error('AI summary error:', aiError);
+        return res.status(500).json({
+          error: 'Failed to generate summary',
+          details: aiError.message
+        });
+      }
+    } else if (command === 'translate') {
+      // Translate bookmark text to Turkish
+      try {
+        const bookmark = await sql`
+          SELECT * FROM bookmarks
+          WHERE user_fid = ${userFid} AND cast_hash = ${castHash}
+          LIMIT 1
+        `;
+
+        if (!bookmark.rows.length) {
+          return res.status(404).json({ error: 'Bookmark not found' });
+        }
+
+        const castText = bookmark.rows[0].cast_text;
+        const startTime = Date.now();
+
+        let translation;
+        try {
+          translation = await translateToTurkish(castText);
+        } catch (translateError) {
+          console.error('Translation failed:', translateError.message);
+          return res.status(503).json({
+            error: 'Translation service temporarily unavailable',
+            retryAfter: 300
+          });
+        }
+
+        const duration = Date.now() - startTime;
+
+        if (translation) {
+          // Store translation in a separate field or column
+          // For now, we'll create a new field called "turkish_translation"
+          // First check if column exists, if not we'll just return the translation
+          
+          try {
+            // Try to update if column exists
+            await sql`
+              UPDATE bookmarks
+              SET turkish_translation = ${translation}
+              WHERE user_fid = ${userFid} AND cast_hash = ${castHash}
+            `;
+          } catch (colError) {
+            // Column might not exist yet, that's ok - we still return the translation
+            console.warn('Turkish translation column update failed (column may not exist yet):', colError.message);
+          }
+
+          // Log command
+          await sql`
+            INSERT INTO pro_commands (user_fid, command, success, duration_ms)
+            VALUES (${userFid}, 'translate', true, ${duration})
+          `;
+
+          return res.json({
+            success: true,
+            translation,
+            message: 'Text translated to Turkish'
+          });
+        } else {
+          return res.status(503).json({
+            error: 'Translation service temporarily unavailable',
+            retryAfter: 300
+          });
+        }
+      } catch (translateError) {
+        console.error('Translation error:', translateError);
+        return res.status(500).json({
+          error: 'Failed to translate text',
+          details: translateError.message
+        });
+      }
+    } else if (command === 'summarize') {
+      // Check rate limit first
+      const todaysSummaries = await sql`
+        SELECT COUNT(*) as count
+        FROM pro_commands
+        WHERE command = 'summarize'
+        AND created_at > NOW() - INTERVAL '24 hours'
+      `;
+
+      const used = todaysSummaries.rows[0]?.count || 0;
+      const alert = await alertSystem.checkRateLimit(used, 60);
+
+      // If at hard limit, deny request
+      if (alert?.level === 'CRITICAL' && alert?.threshold === 100) {
+        return res.status(429).json({
+          error: 'Daily rate limit exceeded. Limit resets at 00:00 UTC.',
+          retryAfter: 86400,
+          retry: true,
+          gemini_limit_info: `${used}/60 requests used today`
+        });
+      }
+
+      // Check cache first
+      const cachedSummary = summaryCache.get(userFid);
+      if (cachedSummary) {
+        console.log(`[CACHE HIT] Returning cached summary for user ${userFid}`);
+        return res.json({
+          success: true,
+          summary: cachedSummary.summary,
+          message: 'Summary (from cache)',
+          cached: true,
+          cached_at: cachedSummary.cached_at
+        });
+      }
+
+      // Get all casts from library and summarize
+      const bookmarks = await sql`
+        SELECT cast_text FROM bookmarks
+        WHERE user_fid = ${userFid}
+        LIMIT 10
+      `;
+
+      const texts = bookmarks.rows.map(b => b.cast_text);
+      const startTime = Date.now();
+      let success = false;
+
+      try {
+        // generateSummary now handles retries internally
+        const summary = await generateSummary(texts);
+        const duration = Date.now() - startTime;
+
+        if (summary) {
+          // Cache the summary
+          summaryCache.set(userFid, {
+            summary,
+            castCount: texts.length,
+            cached_at: new Date().toISOString()
+          });
+
+          // Publish summary cast
+          await publishCast(`📚 Library Summary:\n\n${summary}`);
+
+          // Log successful command
+          await sql`
+            INSERT INTO pro_commands (user_fid, command, success, duration_ms)
+            VALUES (${userFid}, 'summarize', true, ${duration})
+          `;
+
+          success = true;
+          res.json({
+            success: true,
+            summary,
+            message: 'Summary published successfully',
+            cached: false
+          });
+        } else {
+          // Summary generation failed after retries
+          const duration = Date.now() - startTime;
+          await sql`
+            INSERT INTO pro_commands (user_fid, command, success, duration_ms)
+            VALUES (${userFid}, 'summarize', false, ${duration})
+          `;
+
+          res.status(503).json({
+            error: 'AI service temporarily unavailable. Please try again in a few minutes.',
+            retryAfter: 300,
+            retry: true
+          });
+        }
+      } catch (aiError) {
+        // Handle unexpected AI errors
+        const duration = Date.now() - startTime;
+        await sql`
+          INSERT INTO pro_commands (user_fid, command, success, duration_ms)
+          VALUES (${userFid}, 'summarize', false, ${duration})
+        `;
+
+        console.error('AI error in pro-command:', aiError.message);
+
+        if (aiError.message.includes('timeout')) {
+          res.status(504).json({
+            error: 'Summary generation timed out. Please try again.',
+            retryAfter: 60,
+            retry: true
+          });
+        } else {
+          res.status(500).json({
+            error: 'Failed to generate summary',
+            details: aiError.message
+          });
+        }
+      }
+    } else {
+      res.status(400).json({ error: 'Unknown command' });
+    }
+  } catch (error) {
+    console.error('Pro command error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================
+// Analytics endpoint (for monitoring)
+// ============================================
+app.get('/api/analytics', async (req, res) => {
+  try {
+    // Check Authorization header first, then query param for backwards compatibility
+    const authHeader = req.headers.authorization;
+    let adminKey = req.query.key;
+
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      adminKey = authHeader.substring(7);
+    }
+
+    // Simple admin key check (use stronger auth in production)
+    if (adminKey !== process.env.ADMIN_KEY) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    // Get cache stats
+    const cacheStats = summaryCache.getStats();
+
+    // Get bookmark stats
+    const bookmarkStats = await sql`
+      SELECT 
+        COUNT(*) as total_bookmarks,
+        COUNT(DISTINCT user_fid) as total_users,
+        COUNT(DISTINCT tags) as total_tags
+      FROM bookmarks
+    `;
+
+    // Get Pro feature usage (summaries)
+    const proStats = await sql`
+      SELECT 
+        COUNT(*) as total_summaries,
+        COUNT(DISTINCT user_fid) as pro_users
+      FROM pro_commands
+      WHERE command = 'summarize'
+      AND created_at > NOW() - INTERVAL '24 hours'
+    `;
+
+    // Get notification queue status
+    const queueStats = await sql`
+      SELECT 
+        COUNT(*) FILTER (WHERE status = 'pending') as pending,
+        COUNT(*) FILTER (WHERE status = 'sent') as sent,
+        COUNT(*) as total
+      FROM notification_queue
+    `;
+
+    // Get daily active users (last 7 days)
+    const dailyActive = await sql`
+      SELECT 
+        DATE(saved_at) as day,
+        COUNT(DISTINCT user_fid) as active_users,
+        COUNT(*) as bookmarks_count
+      FROM bookmarks
+      WHERE saved_at > NOW() - INTERVAL '7 days'
+      GROUP BY DATE(saved_at)
+      ORDER BY day DESC
+    `;
+
+    res.json({
+      timestamp: new Date().toISOString(),
+      cache: cacheStats,
+      bookmarks: bookmarkStats[0] || {},
+      pro_usage: proStats[0] || { total_summaries: 0, pro_users: 0 },
+      queue: queueStats[0] || {},
+      daily_active: dailyActive || [],
+      limits: {
+        gemini_free_daily: 60,
+        gemini_rpm: 2,
+        cache_ttl_hours: 24,
+        neynar_monthly: 'check docs'
+      }
+    });
+  } catch (error) {
+    console.error('Analytics error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================
+// Cache status endpoint
+// ============================================
+app.get('/api/cache/stats', async (req, res) => {
+  try {
+    // Check Authorization header first, then query param for backwards compatibility
+    const authHeader = req.headers.authorization;
+    let adminKey = req.query.key;
+
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      adminKey = authHeader.substring(7);
+    }
+
+    if (adminKey !== process.env.ADMIN_KEY) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    res.json({
+      timestamp: new Date().toISOString(),
+      cache: summaryCache.getStats()
+    });
+  } catch (error) {
+    console.error('Cache stats error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================
+// Cache control endpoint
+// ============================================
+app.post('/api/cache/clear', async (req, res) => {
+  try {
+    const adminKey = req.query.key;
+    const action = req.body.action || 'clear';
+
+    if (adminKey !== process.env.ADMIN_KEY) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    if (action === 'clear') {
+      summaryCache.clear();
+      res.json({ success: true, message: 'Cache cleared' });
+    } else if (action === 'clearExpired') {
+      summaryCache.clearExpired();
+      res.json({ success: true, message: 'Expired entries cleared' });
+    } else {
+      res.status(400).json({ error: 'Unknown action' });
+    }
+  } catch (error) {
+    console.error('Cache control error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================
+// Alert endpoints
+// ============================================
+app.get('/api/alerts/history', async (req, res) => {
+  try {
+    // Check Authorization header first, then query param for backwards compatibility
+    const authHeader = req.headers.authorization;
+    let adminKey = req.query.key;
+    const hours = parseInt(req.query.hours) || 24;
+
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      adminKey = authHeader.substring(7);
+    }
+
+    if (adminKey !== process.env.ADMIN_KEY) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const history = await alertSystem.getAlertHistory(hours);
+    res.json({
+      timestamp: new Date().toISOString(),
+      period_hours: hours,
+      alerts: history
+    });
+  } catch (error) {
+    console.error('Alert history error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/alerts/quota/:userFid', async (req, res) => {
+  try {
+    const adminKey = req.query.key;
+    const userFid = parseInt(req.params.userFid);
+    const quota = parseInt(req.query.quota) || 30; // Monthly quota
+
+    if (adminKey !== process.env.ADMIN_KEY) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const quotaStatus = await alertSystem.checkUserQuota(userFid, quota);
+    res.json(quotaStatus);
+  } catch (error) {
+    console.error('Quota check error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================
+// Health check
+// ============================================
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok' });
+});
+
+// ============================================
+// PRO NFT ENDPOINTS
+// ============================================
+
+/**
+ * Get NFT mint info
+ */
+app.get('/api/nft/mint-info', async (req, res) => {
+  try {
+    const price = await getMintPrice();
+
+    res.json({
+      contractAddress: process.env.PRO_NFT_CONTRACT_ADDRESS,
+      network: 'Base Mainnet',
+      chainId: 8453,
+      mintPrice: price,
+      explorerUrl: `https://basescan.org/address/${process.env.PRO_NFT_CONTRACT_ADDRESS}`
+    });
+  } catch (error) {
+    console.error('Error getting mint info:', error);
+    res.status(500).json({ error: 'Failed to get mint info' });
+  }
+});
+
+/**
+ * Verify mint transaction and update user's Pro status
+ */
+app.post('/api/nft/verify-mint', async (req, res) => {
+  try {
+    const { txHash, fid } = req.body;
+
+    if (!txHash || !fid) {
+      return res.status(400).json({ error: 'txHash and fid required' });
+    }
+
+    // Verify the transaction
+    const verification = await verifyMintTransaction(txHash);
+
+    if (!verification.success) {
+      return res.status(400).json({ error: 'Transaction verification failed' });
+    }
+
+    // Check if the FID matches
+    if (verification.fid !== parseInt(fid)) {
+      return res.status(400).json({ error: 'FID mismatch' });
+    }
+
+    // Update user's Pro status in database
+    await sql`
+      INSERT INTO users (fid, is_pro_user, created_at)
+      VALUES (${fid}, true, NOW())
+      ON CONFLICT (fid) 
+      DO UPDATE SET is_pro_user = true
+    `;
+
+    // Record the mint in pro_users table
+    await sql`
+      INSERT INTO pro_users (fid, nft_token_id, mint_tx_hash, wallet_address, created_at)
+      VALUES (
+        ${fid}, 
+        ${verification.tokenId}, 
+        ${txHash},
+        ${verification.minter},
+        NOW()
+      )
+      ON CONFLICT (fid) DO NOTHING
+    `;
+
+    console.log(`✅ Pro NFT verified for FID ${fid}, Token ID ${verification.tokenId}`);
+
+    res.json({
+      success: true,
+      message: 'Pro membership activated!',
+      tokenId: verification.tokenId,
+      minter: verification.minter
+    });
+  } catch (error) {
+    console.error('Error verifying mint:', error);
+    res.status(500).json({
+      error: 'Failed to verify mint',
+      details: error.message,
+      stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
+    });
+  }
+});
+
+/**
+ * Check if a user has Pro access
+ */
+app.get('/api/nft/check-pro/:fid', async (req, res) => {
+  try {
+    const { fid } = req.params;
+
+    // Check database first (faster)
+    const userResult = await sql`
+      SELECT is_pro_user FROM users WHERE fid = ${fid}
+    `;
+
+    let isPro = userResult.rows.length > 0 && userResult.rows[0].is_pro_user;
+    let source = 'database';
+
+    // If not Pro in database, check if they own the NFT
+    if (!isPro) {
+      console.log(`📋 FID ${fid} not Pro in database, checking NFT ownership...`);
+      
+      // In a real implementation, we would look up the wallet address for this FID
+      // For now, this is a placeholder for webhook-based activation
+      // The NFT mint webhook will update the database when a mint is detected
+    }
+
+    res.json({
+      fid: parseInt(fid),
+      isPro,
+      source
+    });
+  } catch (error) {
+    console.error('Error checking Pro status:', error);
+    res.status(500).json({ error: 'Failed to check Pro status' });
+  }
+});
+
+/**
+ * Check Pro status by wallet address
+ */
+app.get('/api/nft/check-wallet/:address', async (req, res) => {
+  try {
+    const { address } = req.params;
+
+    const hasPro = await hasProNFT(address);
+    const fid = hasPro ? await getFidFromWallet(address) : null;
+
+    res.json({
+      walletAddress: address,
+      hasProNFT: hasPro,
+      fid
+    });
+  } catch (error) {
+    console.error('Error checking wallet:', error);
+    res.status(500).json({ error: 'Failed to check wallet' });
+  }
+});
+
+/**
+ * Webhook listener for NFT mint events
+ * This endpoint receives blockchain events from Alchemy/Infura
+ * and automatically activates Pro membership
+ */
+app.post('/api/nft/webhook', async (req, res) => {
+  try {
+    console.log('🔔 NFT Webhook received:', JSON.stringify(req.body, null, 2));
+
+    const { event } = req.body;
+
+    // Alchemy webhook format
+    if (event && event.activity) {
+      const activities = Array.isArray(event.activity) ? event.activity : [event.activity];
+
+      for (const activity of activities) {
+        // Check if this is a ProAccessMinted event
+        if (activity.log && activity.log.topics && activity.log.topics[0]) {
+          const eventSignature = activity.log.topics[0];
+
+          // ProAccessMinted event signature
+          // keccak256("ProAccessMinted(address,uint256,uint256)")
+          const MINT_EVENT_SIG = '0xc191d4a8fcecb3e191d546e456348350fdbed74fec3f610d9192dcaf955b02c9';
+
+          // Parse the event data
+          let minter, fid, tokenId;
+
+          if (activity.log.decoded) {
+            // If Alchemy decoded it for us
+            ({ minter, fid, tokenId } = activity.log.decoded);
+          } else if (activity.log.topics && activity.log.topics.length >= 3) {
+            // Manual parsing if not decoded
+            // topics[0] = signature
+            // topics[1] = minter (address)
+            // topics[2] = fid (uint256)
+            // data = tokenId (uint256)
+            
+            minter = '0x' + activity.log.topics[1].slice(26);
+            fid = parseInt(activity.log.topics[2], 16);
+            tokenId = parseInt(activity.log.data, 16);
+          }
+
+          if (fid) {
+            console.log(`✅ NFT Mint detected: FID ${fid}, Token ${tokenId}, Minter ${minter}`);
+
+            // Update user's Pro status
+            await sql`
+              INSERT INTO users (fid, is_pro_user, created_at)
+              VALUES (${fid}, true, NOW())
+              ON CONFLICT (fid) 
+              DO UPDATE SET is_pro_user = true
+            `;
+
+            // Record in pro_users table
+            await sql`
+              INSERT INTO pro_users (fid, nft_token_id, mint_tx_hash, wallet_address, created_at)
+              VALUES (
+                ${fid},
+                ${tokenId},
+                ${activity.hash},
+                ${minter},
+                NOW()
+              )
+              ON CONFLICT (fid) DO NOTHING
+            `;
+
+            console.log(`🎉 Pro membership auto-activated for FID ${fid}`);
+          }
+        }
+      }
+    }
+
+    // Infura webhook format
+    else if (req.body.logs) {
+      for (const log of req.body.logs) {
+        // Parse ProAccessMinted event
+        if (log.topics && log.topics.length >= 3) {
+          // topics[0] = event signature
+          // topics[1] = indexed minter address
+          // topics[2] = indexed fid
+          // data = tokenId
+
+          const minter = '0x' + log.topics[1].slice(26); // Remove padding
+          const fid = parseInt(log.topics[2], 16);
+          const tokenId = parseInt(log.data, 16);
+
+          console.log(`✅ NFT Mint detected: FID ${fid}, Token ${tokenId}, Minter ${minter}`);
+
+          // Update database
+          await sql`
+            INSERT INTO users (fid, is_pro_user, created_at)
+            VALUES (${fid}, true, NOW())
+            ON CONFLICT (fid) 
+            DO UPDATE SET is_pro_user = true
+          `;
+
+          await sql`
+            INSERT INTO pro_users (fid, nft_token_id, mint_tx_hash, wallet_address, created_at)
+            VALUES (
+              ${fid},
+              ${tokenId},
+              ${log.transactionHash},
+              ${minter},
+              NOW()
+            )
+            ON CONFLICT (fid) DO NOTHING
+          `;
+
+          console.log(`🎉 Pro membership auto-activated for FID ${fid}`);
+        }
+      }
+    }
+
+    res.json({ success: true, message: 'Webhook processed' });
+  } catch (error) {
+    console.error('❌ Webhook error:', error);
+    // Return 200 to prevent webhook retries
+    res.status(200).json({ error: error.message });
+  }
+});
+
+/**
+ * Debug endpoint - check Pro status directly
+ */
+app.get('/api/debug/check-pro/:fid', async (req, res) => {
+  try {
+    const { fid } = req.params;
+    
+    const result = await sql`
+      SELECT fid, is_pro_user FROM users WHERE fid = ${fid}
+    `;
+    
+    const isPro = result.rows.length > 0 && result.rows[0].is_pro_user;
+    
+    res.json({
+      fid: parseInt(fid),
+      isPro,
+      dbRows: result.rows,
+      message: isPro ? 'User is Pro' : 'User is not Pro'
+    });
+  } catch (error) {
+    console.error('Debug error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Manual Pro activation endpoint (for testing and initial setup)
+ * POST /api/pro/activate?fid=123
+ * 
+ * This endpoint is used for:
+ * 1. Testing Pro functionality without minting real NFT
+ * 2. Manual activation if webhook fails
+ * 3. Initial setup for existing NFT holders
+ * 
+ * Once Infura webhook is configured, this won't be needed for production.
+ * 
+ * INFURA WEBHOOK SETUP:
+ * 1. Go to https://dashboard.infura.io/
+ * 2. Create Infura API key for your project
+ * 3. Set up webhook listener for contract: 0x{PRO_ACCESS_NFT_CONTRACT}
+ * 4. Event: ProAccessMinted (or use all events)
+ * 5. Post URL: https://farmark.vercel.app/api/nft/webhook
+ * 6. The webhook will automatically activate Pro membership when NFT is minted
+ */
+app.post('/api/pro/activate', async (req, res) => {
+  try {
+    const fid = req.query.fid || req.body.fid;
+
+    if (!fid) {
+      return res.status(400).json({ error: 'FID required' });
+    }
+
+    // Activate Pro membership
+    await sql`
+      INSERT INTO users (fid, is_pro_user, created_at)
+      VALUES (${fid}, true, NOW())
+      ON CONFLICT (fid) 
+      DO UPDATE SET is_pro_user = true
+    `;
+
+    console.log(`✅ Pro membership activated for FID ${fid} via manual endpoint`);
+
+    res.json({
+      success: true,
+      message: `Pro membership activated for FID ${fid}`,
+      isPro: true
+    });
+  } catch (error) {
+    console.error('Error activating Pro:', error);
+    res.status(500).json({ error: 'Failed to activate Pro membership' });
+  }
+});
+
+/**
+ * NFT Metadata endpoint (for OpenSea, etc.)
+ */
+app.get('/api/nft-metadata/:tokenId', async (req, res) => {
+  try {
+    const { tokenId } = req.params;
+
+    res.json({
+      name: `Farcaster Assistant Pro #${tokenId}`,
+      description: 'Pro membership for Farcaster Assistant Bot. Unlock AI summaries, advanced search, and priority support.',
+      image: `${req.protocol}://${req.get('host')}/api/nft-image/${tokenId}`,
+      external_url: `${req.protocol}://${req.get('host')}`,
+      attributes: [
+        {
+          trait_type: 'Membership',
+          value: 'Pro'
+        },
+        {
+          trait_type: 'Token ID',
+          value: tokenId
+        }
+      ]
+    });
+  } catch (error) {
+    console.error('Error generating metadata:', error);
+    res.status(500).json({ error: 'Failed to generate metadata' });
+  }
+});
+
+/**
+ * NFT Image endpoint (returns SVG)
+ */
+app.get('/api/nft-image/:tokenId', (req, res) => {
+  const { tokenId } = req.params;
+
+  const svg = `
+    <svg width="500" height="500" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" style="stop-color:#667eea;stop-opacity:1" />
+          <stop offset="100%" style="stop-color:#764ba2;stop-opacity:1" />
+        </linearGradient>
+        <linearGradient id="shimmer" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" style="stop-color:rgba(255,255,255,0);stop-opacity:0" />
+          <stop offset="50%" style="stop-color:rgba(255,255,255,0.3);stop-opacity:1" />
+          <stop offset="100%" style="stop-color:rgba(255,255,255,0);stop-opacity:0" />
+          <animate attributeName="x1" values="-100%;200%" dur="3s" repeatCount="indefinite" />
+          <animate attributeName="x2" values="0%;300%" dur="3s" repeatCount="indefinite" />
+        </linearGradient>
+      </defs>
+      
+      <!-- Background -->
+      <rect width="500" height="500" fill="url(#grad)"/>
+      
+      <!-- Pattern overlay -->
+      <circle cx="100" cy="100" r="150" fill="rgba(255,255,255,0.05)"/>
+      <circle cx="400" cy="400" r="180" fill="rgba(255,255,255,0.05)"/>
+      
+      <!-- Shimmer effect -->
+      <rect width="500" height="500" fill="url(#shimmer)"/>
+      
+      <!-- Main icon -->
+      <text x="50%" y="35%" text-anchor="middle" font-family="Arial, sans-serif" font-size="80" fill="white">
+        📚
+      </text>
+      
+      <!-- PRO badge -->
+      <rect x="180" y="210" width="140" height="50" rx="25" fill="rgba(255,215,0,0.3)" stroke="#ffd700" stroke-width="2"/>
+      <text x="50%" y="245" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" fill="#ffd700" font-weight="bold">
+        PRO
+      </text>
+      
+      <!-- Title -->
+      <text x="50%" y="310" text-anchor="middle" font-family="Arial, sans-serif" font-size="28" fill="white" font-weight="600">
+        Farcaster Assistant
+      </text>
+      
+      <!-- Features -->
+      <text x="50%" y="350" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" fill="white" opacity="0.8">
+        ✨ AI Summaries • 📊 Analytics • 🔍 Search
+      </text>
+      
+      <!-- Token ID -->
+      <rect x="150" y="390" width="200" height="40" rx="20" fill="rgba(0,0,0,0.3)"/>
+      <text x="50%" y="418" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" fill="white" opacity="0.9">
+        Token #${tokenId}
+      </text>
+      
+      <!-- Border -->
+      <rect x="10" y="10" width="480" height="480" rx="20" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="2"/>
+    </svg>
+  `;
+
+  res.setHeader('Content-Type', 'image/svg+xml');
+  res.send(svg);
+});
+
+// ============================================
+// PRO FEATURES
+// ============================================
+
+/**
+ * PRO: Generate AI summary of user's bookmarks
+ */
+app.post('/api/pro/summarize-bookmarks', requirePro, async (req, res) => {
+  try {
+    const { fid, period = 'week' } = req.body;
+
+    // Get user's recent bookmarks
+    let timeFilter = 'NOW() - INTERVAL \'7 days\'';
+    if (period === 'day') timeFilter = 'NOW() - INTERVAL \'1 day\'';
+    if (period === 'month') timeFilter = 'NOW() - INTERVAL \'30 days\'';
+
+    const bookmarks = await sql`
+      SELECT cast_text, cast_hash, author_username, saved_at, tags
+      FROM bookmarks
+      WHERE user_fid = ${fid}
+      AND saved_at >= ${sql.unsafe(timeFilter)}
+      ORDER BY saved_at DESC
+      LIMIT 50
+    `;
+
+    if (bookmarks.rows.length === 0) {
+      return res.json({
+        summary: 'No bookmarks found in this period.',
+        period,
+        count: 0
+      });
+    }
+
+    // Generate AI summary
+    const castsText = bookmarks.rows
+      .map((b, i) => `${i + 1}. @${b.author_username}: ${b.cast_text}`)
+      .join('\n\n');
+
+    const prompt = `Summarize these ${period}ly bookmarked casts. Identify main themes, key insights, and trending topics:\n\n${castsText}`;
+
+    const summary = await generateSummary(prompt);
+
+    res.json({
+      summary,
+      period,
+      count: bookmarks.rows.length,
+      generatedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error('Error generating bookmark summary:', error);
+    res.status(500).json({ error: 'Failed to generate summary' });
+  }
+});
+
+/**
+ * PRO: Advanced search with AI-powered insights
+ */
+app.get('/api/pro/search-advanced', requirePro, async (req, res) => {
+  try {
+    const { fid, query, limit = 20 } = req.query;
+
+    // Search bookmarks with full-text search
+    const results = await sql`
+      SELECT 
+        cast_hash,
+        cast_text,
+        author_username,
+        saved_at,
+        tags,
+        ts_rank(
+          to_tsvector('english', cast_text),
+          plainto_tsquery('english', ${query})
+        ) as relevance
+      FROM bookmarks
+      WHERE user_fid = ${fid}
+      AND to_tsvector('english', cast_text) @@ plainto_tsquery('english', ${query})
+      ORDER BY relevance DESC, saved_at DESC
+      LIMIT ${limit}
+    `;
+
+    res.json({
+      query,
+      results: results.rows,
+      count: results.rows.length
+    });
+  } catch (error) {
+    console.error('Error in advanced search:', error);
+    // Fallback to simple LIKE search
+    const results = await sql`
+      SELECT cast_hash, cast_text, author_username, saved_at, tags
+      FROM bookmarks
+      WHERE user_fid = ${req.query.fid}
+      AND cast_text ILIKE ${'%' + req.query.query + '%'}
+      ORDER BY saved_at DESC
+      LIMIT ${req.query.limit || 20}
+    `;
+
+    res.json({
+      query: req.query.query,
+      results: results.rows,
+      count: results.rows.length,
+      fallback: true
+    });
+  }
+});
+
+/**
+ * PRO: Export bookmarks as JSON/CSV
+ */
+/**
+ * Test export endpoint (without middleware)
+ */
+app.get('/api/test-export/:fid', async (req, res) => {
+  try {
+    const { fid } = req.params;
+    const { format = 'json' } = req.query;
+
+    // Direct DB query WITHOUT middleware
+    const userResult = await sql`
+      SELECT is_pro_user FROM users WHERE fid = ${fid}
+    `;
+    
+    const isPro = userResult.rows.length > 0 && userResult.rows[0].is_pro_user;
+    
+    console.log(`[test-export] FID ${fid}, isPro=${isPro}`);
+
+    if (!isPro) {
+      return res.status(403).json({ 
+        error: 'Pro membership required',
+        isPro: false,
+        message: 'You must be Pro to export'
+      });
+    }
+
+    // User is Pro, return bookmarks
+    const bookmarks = await sql`
+      SELECT 
+        cast_hash,
+        cast_text,
+        author_username,
+        author_fid,
+        saved_at,
+        tags
+      FROM bookmarks
+      WHERE user_fid = ${fid}
+      ORDER BY saved_at DESC
+    `;
+
+    res.json({
+      fid: parseInt(fid),
+      isPro: true,
+      count: bookmarks.rows.length,
+      bookmarks: bookmarks.rows
+    });
+  } catch (error) {
+    console.error('Test export error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/pro/export-bookmarks', checkPro, async (req, res) => {
+  try {
+    const { fid, format = 'json' } = req.query;
+
+    console.log(`[export] FID: ${fid}, req.isPro: ${req.isPro}, req.userFid: ${req.userFid}`);
+
+    // Check Pro status (middleware already did this, just verify)
+    if (!req.isPro) {
+      console.log(`[export] FID ${fid} is NOT Pro, returning 403`);
+      return res.status(403).json({ 
+        error: 'Pro membership required',
+        message: 'Export requires Pro membership. Mint a Pro NFT to unlock this feature.',
+        isPro: false
+      });
+    }
+
+    console.log(`[export] FID ${fid} IS Pro, proceeding with export`);
+
+    const bookmarks = await sql`
+      SELECT 
+        cast_hash,
+        cast_text,
+        author_username,
+        author_fid,
+        saved_at,
+        tags
+      FROM bookmarks
+      WHERE user_fid = ${fid}
+      ORDER BY saved_at DESC
+    `;
+
+    if (format === 'csv') {
+      // Generate CSV
+      const csv = [
+        'Cast Hash,Text,Author,Author FID,Saved At,Tags',
+        ...bookmarks.rows.map(b =>
+          `"${b.cast_hash}","${b.cast_text.replace(/"/g, '""')}","${b.author_username}",${b.author_fid},"${b.saved_at}","${(b.tags || []).join(', ')}"`
+        )
+      ].join('\n');
+
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', `attachment; filename="bookmarks-${fid}-${Date.now()}.csv"`);
+      res.send(csv);
+    } else {
+      // JSON format - Force download
+      const jsonData = JSON.stringify({
+        fid: parseInt(fid),
+        exportedAt: new Date().toISOString(),
+        count: bookmarks.rows.length,
+        bookmarks: bookmarks.rows
+      }, null, 2);
+
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Content-Disposition', `attachment; filename="bookmarks-${fid}-${Date.now()}.json"`);
+      res.send(jsonData);
+    }
+  } catch (error) {
+    console.error('Error exporting bookmarks:', error);
+    res.status(500).json({ error: 'Failed to export bookmarks' });
+  }
+});
+
+// ============================================
+// DELETE BOOKMARK
+// ============================================
+app.delete('/api/delete-bookmark/:bookmarkId', async (req, res) => {
+  try {
+    const { bookmarkId } = req.params;
+    const { fid } = req.query;
+
+    if (!bookmarkId) {
+      return res.status(400).json({ error: 'Bookmark ID required' });
+    }
+
+    // Delete bookmark
+    const result = await sql`
+      DELETE FROM bookmarks
+      WHERE id = ${bookmarkId}
+      RETURNING id
+    `;
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Bookmark not found' });
+    }
+
+    console.log('[delete-bookmark] ✅ Bookmark deleted:', bookmarkId);
+    res.json({ success: true, message: 'Bookmark deleted' });
+  } catch (error) {
+    console.error('[delete-bookmark] ❌ Error:', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * PRO: Get bookmark analytics/stats
+ */
+app.get('/api/pro/analytics', requirePro, async (req, res) => {
+  try {
+    const { fid } = req.query;
+
+    // Get various stats
+    const [totalBookmarks, recentBookmarks, topAuthors, topTags] = await Promise.all([
+      // Total bookmarks
+      sql`SELECT COUNT(*) as count FROM bookmarks WHERE user_fid = ${fid}`,
+
+      // Last 7 days
+      sql`
+        SELECT COUNT(*) as count 
+        FROM bookmarks 
+        WHERE user_fid = ${fid} 
+        AND saved_at >= NOW() - INTERVAL '7 days'
+      `,
+
+      // Top authors
+      sql`
+        SELECT author_username, COUNT(*) as count
+        FROM bookmarks
+        WHERE user_fid = ${fid}
+        GROUP BY author_username
+        ORDER BY count DESC
+        LIMIT 10
+      `,
+
+      // Top tags
+      sql`
+        SELECT unnest(tags) as tag, COUNT(*) as count
+        FROM bookmarks
+        WHERE user_fid = ${fid} AND tags IS NOT NULL
+        GROUP BY tag
+        ORDER BY count DESC
+        LIMIT 10
+      `
+    ]);
+
+    res.json({
+      total: parseInt(totalBookmarks.rows[0].count),
+      last7Days: parseInt(recentBookmarks.rows[0].count),
+      topAuthors: topAuthors.rows,
+      topTags: topTags.rows
+    });
+  } catch (error) {
+    console.error('Error getting analytics:', error);
+    res.status(500).json({ error: 'Failed to get analytics' });
+  }
+});
+
+// ============================================
+// Start server
+// ============================================
+async function startServer() {
+   try {
+    await initializeDatabase();
+    // await alertSystem.initializeAlertTable();
+    app.listen(PORT, () => {
+      console.log(`🚀 Server running on port ${PORT}`);
+    });
+  } catch (error) {
+    // ⚠️ Database unavailable - continue with mock data mode for testing
+    console.warn('⚠️  Database initialization failed, running in mock data mode');
+    console.warn('Error details:', error.message);
+
+    app.listen(PORT, () => {
+      console.log(`🚀 Server running on port ${PORT} (MOCK MODE - NO DATABASE)`);
+    });
+  }
+}
+
+startServer();
+
+module.exports = app;
