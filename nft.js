@@ -127,11 +127,50 @@ async function verifyMintTransaction(txHash) {
   }
 }
 
+/**
+ * Check if a specific FID has minted a Pro NFT by querying logs
+ * @param {number} fid - The Farcaster ID
+ * @returns {Promise<{isPro: boolean, tokenId?: number, txHash?: string, minter?: string}>}
+ */
+async function checkProStatusOnChain(fid) {
+  if (!nftContract) {
+    console.warn('NFT contract not initialized');
+    return { isPro: false };
+  }
+  try {
+    // Filter for ProAccessMinted(null, fid)
+    // fid is the 2nd indexed argument
+    const filter = nftContract.filters.ProAccessMinted(null, fid);
+    
+    // Query all logs. If this fails due to RPC limits, we might need to paginate or limit range.
+    // For now, assuming the contract is relatively new and low volume, this should work.
+    const events = await nftContract.queryFilter(filter);
+    
+    if (events.length === 0) {
+      return { isPro: false };
+    }
+    
+    // Found at least one mint event
+    const latestEvent = events[events.length - 1];
+    
+    return {
+      isPro: true,
+      tokenId: Number(latestEvent.args.tokenId),
+      txHash: latestEvent.transactionHash,
+      minter: latestEvent.args.minter
+    };
+  } catch (error) {
+    console.error(`Error checking on-chain status for FID ${fid}:`, error);
+    return { isPro: false };
+  }
+}
+
 module.exports = {
   hasProNFT,
   getFidFromWallet,
   getMintPrice,
   verifyMintTransaction,
+  checkProStatusOnChain,
   nftContract,
   provider
 };

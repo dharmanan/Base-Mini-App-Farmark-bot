@@ -9,7 +9,7 @@ const { getUser, getCast, fetchBulkCasts, sendDirectMessage, publishCast } = req
 const { generateSummary, translateToTurkish } = require('./ai');
 const summaryCache = require('./cache');
 const alertSystem = require('./alerts');
-const { hasProNFT, getFidFromWallet, getMintPrice, verifyMintTransaction } = require('./nft');
+const { hasProNFT, getFidFromWallet, getMintPrice, verifyMintTransaction, checkProStatusOnChain } = require('./nft');
 const { requirePro, checkPro } = require('./pro-middleware');
 const { getJoinDate, formatDate, getRelativeTime, MAX_FID_ESTIMATE } = require('./fid-mapper');
 
@@ -1417,13 +1417,39 @@ app.get('/api/nft/check-pro/:fid', async (req, res) => {
     let isPro = userResult.rows.length > 0 && userResult.rows[0].is_pro_user;
     let source = 'database';
 
-    // If not Pro in database, check if they own the NFT
+    // If not Pro in database, check if they own the NFT (Lazy Sync)
     if (!isPro) {
-      console.log(`📋 FID ${fid} not Pro in database, checking NFT ownership...`);
+      // console.log(`📋 FID ${fid} not Pro in database, checking on-chain...`);
       
-      // In a real implementation, we would look up the wallet address for this FID
-      // For now, this is a placeholder for webhook-based activation
-      // The NFT mint webhook will update the database when a mint is detected
+      const onChainStatus = await checkProStatusOnChain(fid);
+      
+      if (onChainStatus.isPro) {
+        console.log(`✅ Found on-chain Pro status for FID ${fid}. Syncing database...`);
+        
+        // Update user's Pro status
+        await sql`
+          INSERT INTO users (fid, is_pro_user, created_at)
+          VALUES (${fid}, true, NOW())
+          ON CONFLICT (fid) 
+          DO UPDATE SET is_pro_user = true
+        `;
+
+        // Record in pro_users table
+        await sql`
+          INSERT INTO pro_users (fid, nft_token_id, mint_tx_hash, wallet_address, created_at)
+          VALUES (
+            ${fid},
+            ${onChainStatus.tokenId},
+            ${onChainStatus.txHash},
+            ${onChainStatus.minter},
+            NOW()
+          )
+          ON CONFLICT (fid) DO NOTHING
+        `;
+        
+        isPro = true;
+        source = 'blockchain_sync';
+      }
     }
 
     res.json({
