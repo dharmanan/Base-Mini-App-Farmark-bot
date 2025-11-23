@@ -4,7 +4,7 @@
     "payload": "eyJkb21haW4iOiJmYXJtYXJrLnZlcmNlbC5hcHAifQ",
     "signature": "MlAs+t8aLgyFVgijcdg68Cwq6Yh+dEIpW0/O2dqwLQBqUTxXXJ/mEPvgDzH29cB7qaViGe91zTB+FR8oc+RZ+hw="
   },
-  "frame": {
+  "miniapp": {
     "version": "1",
     "name": "Farmark",
     "iconUrl": "https://farmark.vercel.app/icon.png",
@@ -12,7 +12,10 @@
     "imageUrl": "https://farmark.vercel.app/og-image.png",
     "buttonTitle": "Open Library",
     "splashImageUrl": "https://farmark.vercel.app/icon.png",
-    "splashBackgroundColor": "#1a1b26",
+    "splashBackgroundColor": "#855DCD",
     "webhookUrl": "https://farmark.vercel.app/api/webhook"
+  },
+  "baseBuilder": {
+    "ownerAddress": "0x7d047af242E722a6b7C32Bc692c52c1d88C9E30e"
   }
 }

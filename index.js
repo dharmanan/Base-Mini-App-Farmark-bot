@@ -45,6 +45,31 @@ app.use(express.static(path.join(__dirname, 'dist')));
 
 const PORT = process.env.PORT || 3000;
 
+// Force serve farcaster.json to ensure latest version
+app.get('/.well-known/farcaster.json', (req, res) => {
+  res.json({
+    "accountAssociation": {
+      "header": "eyJmaWQiOjQ1NTQ3MCwidHlwZSI6ImF1dGgiLCJrZXkiOiIweEE5NzgyOWE1N0Q3MTBlQzMyNkVlMTBkOEEwMUIzOGJmODJiNDYxMzEifQ",
+      "payload": "eyJkb21haW4iOiJmYXJtYXJrLnZlcmNlbC5hcHAifQ",
+      "signature": "MlAs+t8aLgyFVgijcdg68Cwq6Yh+dEIpW0/O2dqwLQBqUTxXXJ/mEPvgDzH29cB7qaViGe91zTB+FR8oc+RZ+hw="
+    },
+    "miniapp": {
+      "version": "1",
+      "name": "Farmark",
+      "iconUrl": "https://farmark.vercel.app/icon.png",
+      "homeUrl": "https://farmark.vercel.app",
+      "imageUrl": "https://farmark.vercel.app/og-image.png",
+      "buttonTitle": "Open Library",
+      "splashImageUrl": "https://farmark.vercel.app/icon.png",
+      "splashBackgroundColor": "#855DCD",
+      "webhookUrl": "https://farmark.vercel.app/api/webhook"
+    },
+    "baseBuilder": {
+      "ownerAddress": "0x7d047af242E722a6b7C32Bc692c52c1d88C9E30e"
+    }
+  });
+});
+
 // ============================================
 // INSTALL ACTION FRAME
 // ============================================

@@ -112,6 +112,11 @@ async function verifyMintTransaction(txHash) {
       .find(event => event && event.name === 'ProAccessMinted');
     
     if (!mintEvent) {
+      // Fallback: If we can't parse the event (maybe different ABI or proxy), 
+      // but the transaction was successful and to our contract, we might assume success 
+      // IF we can verify the user's balance increased.
+      // But for now, let's just return false to be safe.
+      console.warn('Transaction successful but ProAccessMinted event not found');
       return { success: false };
     }
     
