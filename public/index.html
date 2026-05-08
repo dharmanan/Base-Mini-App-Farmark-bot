@@ -654,6 +654,128 @@
             }
         }
 
+        /* Onboarding Modal */
+        .onboard-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 9999;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            padding: 0 0 24px 0;
+            animation: fadeInBd 0.2s ease;
+        }
+        @keyframes fadeInBd { from { opacity:0 } to { opacity:1 } }
+        .onboard-card {
+            background: #1e1f2e;
+            border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 20px 20px 16px 16px;
+            padding: 24px 20px 20px;
+            width: 100%;
+            max-width: 400px;
+            animation: slideUp 0.3s cubic-bezier(0.34,1.56,0.64,1);
+        }
+        @keyframes slideUp { from { transform:translateY(60px); opacity:0 } to { transform:translateY(0); opacity:1 } }
+        .onboard-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+        .onboard-title {
+            font-size: 17px;
+            font-weight: 700;
+            color: #fff;
+        }
+        .onboard-close-x {
+            background: rgba(255,255,255,0.1);
+            border: none;
+            color: rgba(255,255,255,0.6);
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .onboard-steps {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .onboard-step {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+        }
+        .onboard-num {
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #855DCD, #6442a3);
+            color: #fff;
+            font-size: 12px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+        .onboard-step-text {
+            font-size: 14px;
+            color: rgba(255,255,255,0.85);
+            line-height: 1.5;
+        }
+        .onboard-step-text b { color: #fff; }
+        .onboard-note {
+            font-size: 12px;
+            color: rgba(255,255,255,0.45);
+            text-align: center;
+            margin-bottom: 14px;
+        }
+        .onboard-btn {
+            width: 100%;
+            padding: 13px;
+            background: linear-gradient(135deg, #855DCD, #6442a3);
+            color: #fff;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        .onboard-btn:active { opacity: 0.85; }
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%) translateY(80px);
+            background: #1e1f2e;
+            border: 1px solid rgba(255,255,255,0.13);
+            color: #fff;
+            padding: 12px 20px;
+            border-radius: 14px;
+            font-size: 13px;
+            line-height: 1.5;
+            text-align: center;
+            max-width: 300px;
+            z-index: 8888;
+            transition: transform 0.35s cubic-bezier(0.34,1.56,0.64,1), opacity 0.35s;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+
         /* Pro Banner */
         .pro-banner {
             background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);
@@ -1158,17 +1280,7 @@
             }
         }
 
-        window.addToApps = async function() {
-            const label = document.getElementById('addToAppsLabel');
-            if (label) label.textContent = 'Adding…';
-            try {
-                await sdk.actions.addMiniApp();
-                if (label) label.textContent = 'Added ✓';
-            } catch (err) {
-                console.warn('addMiniApp:', err.message);
-                if (label) label.textContent = 'Add to Apps';
-            }
-        }
+        // addToApps is defined further below (after toast helper)
 
         async function syncMentionSaves(fid) {
             try {
@@ -1353,12 +1465,81 @@
             window.requestAnimationFrame(step);
         }
 
+        // Onboarding popup (show once)
+        const ONBOARD_KEY = 'farmark_share_onboarded';
+        function showOnboardingIfNeeded() {
+            if (localStorage.getItem(ONBOARD_KEY)) return;
+            const el = document.getElementById('onboardModal');
+            if (el) el.style.display = 'flex';
+        }
+        window.dismissOnboarding = function() {
+            localStorage.setItem(ONBOARD_KEY, '1');
+            const el = document.getElementById('onboardModal');
+            if (el) {
+                el.style.opacity = '0';
+                el.style.transition = 'opacity 0.25s';
+                setTimeout(() => el.style.display = 'none', 250);
+            }
+        };
+
+        // Toast helper
+        function showToast(msg, durationMs = 4000) {
+            let t = document.getElementById('mainToast');
+            if (!t) return;
+            t.innerHTML = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), durationMs);
+        }
+
+        window.addToApps = async function() {
+            const label = document.getElementById('addToAppsLabel');
+            if (label) label.textContent = 'Adding…';
+            try {
+                await sdk.actions.addMiniApp();
+                if (label) label.textContent = 'Added ✓';
+                showToast('✅ Farmark eklendi!<br><span style="opacity:.7">Uygulamayı kapatıp tekrar açın, ardından herhangi bir gönderide paylaş tuşuna basın → Farmark seçin.</span>', 6000);
+            } catch (err) {
+                console.warn('addMiniApp:', err.message);
+                if (label) label.textContent = 'Add to Apps';
+            }
+        };
+
         // Start
         if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', init);
+            document.addEventListener('DOMContentLoaded', () => { init(); showOnboardingIfNeeded(); });
         } else {
             init();
+            showOnboardingIfNeeded();
         }
     </script>
+
+    <!-- Onboarding Modal -->
+    <div id="onboardModal" class="onboard-backdrop" style="display:none">
+        <div class="onboard-card">
+            <div class="onboard-header">
+                <span class="onboard-title">📌 Tek tıkla cast kaydet</span>
+                <button class="onboard-close-x" onclick="dismissOnboarding()">✕</button>
+            </div>
+            <div class="onboard-steps">
+                <div class="onboard-step">
+                    <div class="onboard-num">1</div>
+                    <div class="onboard-step-text">Aşağıdaki <b>"Add to Apps"</b> butonuna bas — Farmark'ı uygulamanıza ekleyin.</div>
+                </div>
+                <div class="onboard-step">
+                    <div class="onboard-num">2</div>
+                    <div class="onboard-step-text">Uygulamayı <b>kapatıp yeniden açın</b> (değişikliğin görünmesi için gerekli).</div>
+                </div>
+                <div class="onboard-step">
+                    <div class="onboard-num">3</div>
+                    <div class="onboard-step-text">Artık herhangi bir gönderide <b>paylaş</b> tuşuna basın → Farmark'ı seçin → cast otomatik kaydedilir! 🎉</div>
+                </div>
+            </div>
+            <p class="onboard-note">Bu mesaj bir daha gösterilmeyecek.</p>
+            <button class="onboard-btn" onclick="dismissOnboarding()">Anladım!</button>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="mainToast"></div>
 </body>
 </html>

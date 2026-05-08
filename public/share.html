@@ -161,6 +161,7 @@
     <div class="cast-preview" id="castPreview"></div>
 
     <button class="btn primary" id="openLibraryBtn" onclick="openLibrary()">Open Library</button>
+    <button class="btn secondary" id="closeBtn" onclick="closeApp()">Close</button>
     <button class="btn secondary" id="retryBtn" onclick="retrySave()">Try Again</button>
 </div>
 
@@ -173,6 +174,7 @@
     const statusDesc   = document.getElementById('statusDesc');
     const castPreview  = document.getElementById('castPreview');
     const openLibraryBtn = document.getElementById('openLibraryBtn');
+    const closeBtn        = document.getElementById('closeBtn');
     const retryBtn       = document.getElementById('retryBtn');
     const subtitleText   = document.getElementById('subtitleText');
 
@@ -216,8 +218,13 @@
 
     window.openLibrary = openLibrary;
 
+    window.closeApp = async function() {
+        try { await sdk.actions.close(); } catch(e) { history.back(); }
+    };
+
     window.retrySave = async function() {
         retryBtn.classList.remove('visible');
+        closeBtn.classList.remove('visible');
         openLibraryBtn.classList.remove('visible');
         setStatus('loading', 'Retrying…', 'Connecting to Farmark');
         await init();
@@ -271,6 +278,7 @@
             setStatus('success', 'Saved!', 'Cast added to your Farmark library');
             subtitleText.textContent = 'Your cast has been saved.';
             openLibraryBtn.classList.add('visible');
+            closeBtn.classList.add('visible');
 
         } catch (err) {
             console.error('Share save error:', err);
@@ -278,9 +286,11 @@
             if (msg.toLowerCase().includes('duplicate') || msg.toLowerCase().includes('already')) {
                 setStatus('success', 'Already saved', 'This cast is already in your library');
                 openLibraryBtn.classList.add('visible');
+                closeBtn.classList.add('visible');
             } else {
                 setStatus('error', 'Save failed', msg);
                 retryBtn.classList.add('visible');
+                closeBtn.classList.add('visible');
             }
         }
     }
