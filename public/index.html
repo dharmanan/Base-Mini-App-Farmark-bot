@@ -1497,7 +1497,7 @@
             try {
                 await sdk.actions.addMiniApp();
                 if (label) label.textContent = 'Added ✓';
-                showToast('✅ Farmark eklendi!<br><span style="opacity:.7">Uygulamayı kapatıp tekrar açın, ardından herhangi bir gönderide paylaş tuşuna basın → Farmark seçin.</span>', 6000);
+                showToast('✅ Farmark added!<br><span style="opacity:.7">Close and reopen the app, then tap Share on any cast → select Farmark to save it instantly.</span>', 6000);
             } catch (err) {
                 console.warn('addMiniApp:', err.message);
                 if (label) label.textContent = 'Add to Apps';
@@ -1517,25 +1517,25 @@
     <div id="onboardModal" class="onboard-backdrop" style="display:none">
         <div class="onboard-card">
             <div class="onboard-header">
-                <span class="onboard-title">📌 Tek tıkla cast kaydet</span>
+                <span class="onboard-title">📌 Save casts in one tap</span>
                 <button class="onboard-close-x" onclick="dismissOnboarding()">✕</button>
             </div>
             <div class="onboard-steps">
                 <div class="onboard-step">
                     <div class="onboard-num">1</div>
-                    <div class="onboard-step-text">Aşağıdaki <b>"Add to Apps"</b> butonuna bas — Farmark'ı uygulamanıza ekleyin.</div>
+                    <div class="onboard-step-text">Tap <b>"Add to Apps"</b> below to add Farmark to your apps.</div>
                 </div>
                 <div class="onboard-step">
                     <div class="onboard-num">2</div>
-                    <div class="onboard-step-text">Uygulamayı <b>kapatıp yeniden açın</b> (değişikliğin görünmesi için gerekli).</div>
+                    <div class="onboard-step-text"><b>Close and reopen</b> the app so the share sheet updates.</div>
                 </div>
                 <div class="onboard-step">
                     <div class="onboard-num">3</div>
-                    <div class="onboard-step-text">Artık herhangi bir gönderide <b>paylaş</b> tuşuna basın → Farmark'ı seçin → cast otomatik kaydedilir! 🎉</div>
+                    <div class="onboard-step-text">On any cast, tap <b>Share</b> → select Farmark → it saves automatically! 🎉</div>
                 </div>
             </div>
-            <p class="onboard-note">Bu mesaj bir daha gösterilmeyecek.</p>
-            <button class="onboard-btn" onclick="dismissOnboarding()">Anladım!</button>
+            <p class="onboard-note">This message won't appear again.</p>
+            <button class="onboard-btn" onclick="dismissOnboarding()">Got it!</button>
         </div>
     </div>
 
