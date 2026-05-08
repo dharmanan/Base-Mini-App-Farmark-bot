@@ -1014,12 +1014,12 @@
                 <span class="text_button">Save Cast</span>
             </a>
 
-            <button onclick="installCastAction()" class="button" style="cursor:pointer;border:none;" title="Install on Warpcast mobile">
+            <button onclick="addToApps()" class="button" style="cursor:pointer;border:none;" title="Add Farmark to your apps">
                 <div class="dots_border"></div>
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="sparkle">
                     <path class="path" stroke-linejoin="round" stroke-linecap="round" stroke="black" fill="black" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path>
                 </svg>
-                <span class="text_button">Add Save Button</span>
+                <span class="text_button" id="addToAppsLabel">Add to Apps</span>
             </button>
             
             <a href="/analytics" class="button">
@@ -1158,28 +1158,16 @@
             }
         }
 
-        window.installCastAction = async function() {
-            const actionUrl = 'https://farmark.vercel.app/api/cast-action';
-            const installUrl = `https://warpcast.com/~/add-cast-action?url=${encodeURIComponent(actionUrl)}`;
-
-            // 1) Native SDK method (Farcaster miniapp SDK)
-            if (sdk && sdk.actions && typeof sdk.actions.addCastAction === 'function') {
-                try {
-                    await sdk.actions.addCastAction({ url: actionUrl });
-                    return;
-                } catch (err) {
-                    console.warn('addCastAction failed:', err.message);
-                }
+        window.addToApps = async function() {
+            const label = document.getElementById('addToAppsLabel');
+            if (label) label.textContent = 'Adding…';
+            try {
+                await sdk.actions.addMiniApp();
+                if (label) label.textContent = 'Added ✓';
+            } catch (err) {
+                console.warn('addMiniApp:', err.message);
+                if (label) label.textContent = 'Add to Apps';
             }
-
-            // 2) openUrl — inside Warpcast miniapp this routes correctly to the install dialog
-            if (sdk && sdk.actions && sdk.actions.openUrl) {
-                sdk.actions.openUrl(installUrl);
-                return;
-            }
-
-            // 3) Fallback
-            window.open(installUrl, '_blank');
         }
 
         async function syncMentionSaves(fid) {

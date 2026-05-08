@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Save to Farmark</title>
+    <meta property="fc:frame" content="vNext" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        html, body {
+            height: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+            background: #1a1b26;
+            color: #fff;
+            overflow: hidden;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            padding: 24px;
+            gap: 20px;
+            text-align: center;
+        }
+
+        .icon-wrap {
+            width: 72px;
+            height: 72px;
+            border-radius: 20px;
+            background: linear-gradient(135deg, #855DCD, #6442a3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 4px;
+        }
+
+        .icon-wrap svg { width: 36px; height: 36px; }
+
+        h1 {
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+        }
+
+        .subtitle {
+            font-size: 14px;
+            color: rgba(255,255,255,0.6);
+            max-width: 260px;
+            line-height: 1.5;
+        }
+
+        .status-card {
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 16px;
+            padding: 20px 24px;
+            width: 100%;
+            max-width: 340px;
+            min-height: 80px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .status-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 20px;
+            transition: background 0.3s;
+        }
+
+        .status-icon.loading { background: rgba(133,93,205,0.2); }
+        .status-icon.success { background: rgba(16,185,129,0.2); }
+        .status-icon.error   { background: rgba(239,68,68,0.2); }
+
+        .status-text { text-align: left; }
+        .status-title { font-size: 15px; font-weight: 600; }
+        .status-desc  { font-size: 13px; color: rgba(255,255,255,0.55); margin-top: 3px; line-height: 1.4; }
+
+        .cast-preview {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            padding: 14px 16px;
+            width: 100%;
+            max-width: 340px;
+            text-align: left;
+            font-size: 13px;
+            color: rgba(255,255,255,0.7);
+            line-height: 1.5;
+            display: none;
+            overflow: hidden;
+            max-height: 80px;
+        }
+
+        .cast-preview.visible { display: block; }
+
+        .btn {
+            margin-top: 4px;
+            padding: 12px 28px;
+            border-radius: 12px;
+            border: none;
+            cursor: pointer;
+            font-size: 15px;
+            font-weight: 600;
+            transition: opacity 0.2s;
+            display: none;
+        }
+        .btn:active { opacity: 0.8; }
+        .btn.primary  { background: linear-gradient(135deg, #855DCD, #6442a3); color: #fff; }
+        .btn.secondary { background: rgba(255,255,255,0.1); color: #fff; margin-top: 0; }
+        .btn.visible  { display: block; }
+
+        /* Spinner */
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .spinner {
+            width: 20px; height: 20px;
+            border: 2px solid rgba(133,93,205,0.3);
+            border-top-color: #855DCD;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+        }
+
+        /* Checkmark animation */
+        @keyframes pop { 0% { transform: scale(0); } 70% { transform: scale(1.2); } 100% { transform: scale(1); } }
+        .check { animation: pop 0.3s ease forwards; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="icon-wrap">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M19 3H5a2 2 0 0 0-2 2v16l7-3.5L17 21V5a2 2 0 0 0-2-2z" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+        </svg>
+    </div>
+
+    <div>
+        <h1>Save to Farmark</h1>
+        <p class="subtitle" id="subtitleText">Saving this cast to your library…</p>
+    </div>
+
+    <div class="status-card" id="statusCard">
+        <div class="status-icon loading" id="statusIcon">
+            <div class="spinner" id="spinner"></div>
+        </div>
+        <div class="status-text">
+            <div class="status-title" id="statusTitle">Saving cast…</div>
+            <div class="status-desc" id="statusDesc">Connecting to Farmark</div>
+        </div>
+    </div>
+
+    <div class="cast-preview" id="castPreview"></div>
+
+    <button class="btn primary" id="openLibraryBtn" onclick="openLibrary()">Open Library</button>
+    <button class="btn secondary" id="retryBtn" onclick="retrySave()">Try Again</button>
+</div>
+
+<script type="module">
+    import { sdk } from 'https://esm.sh/@farcaster/miniapp-sdk';
+
+    const statusIcon   = document.getElementById('statusIcon');
+    const spinner      = document.getElementById('spinner');
+    const statusTitle  = document.getElementById('statusTitle');
+    const statusDesc   = document.getElementById('statusDesc');
+    const castPreview  = document.getElementById('castPreview');
+    const openLibraryBtn = document.getElementById('openLibraryBtn');
+    const retryBtn       = document.getElementById('retryBtn');
+    const subtitleText   = document.getElementById('subtitleText');
+
+    // URL params — available immediately for fast initial state
+    const params   = new URLSearchParams(window.location.search);
+    const urlHash  = params.get('castHash') || '';
+    const urlCastFid = params.get('castFid') || '';
+    const urlViewerFid = params.get('viewerFid') || '';
+
+    function setStatus(type, title, desc) {
+        statusIcon.className = 'status-icon ' + type;
+        statusTitle.textContent = title;
+        statusDesc.textContent  = desc;
+        if (type === 'loading') {
+            spinner.style.display = 'block';
+            statusIcon.innerHTML = '<div class="spinner"></div>';
+        } else if (type === 'success') {
+            statusIcon.innerHTML = '<span class="check" style="color:#10B981;font-size:22px;">✓</span>';
+        } else if (type === 'error') {
+            statusIcon.innerHTML = '<span style="color:#EF4444;font-size:22px;">✗</span>';
+        }
+    }
+
+    async function saveCast({ castHash, castText, authorFid, authorUsername, userFid }) {
+        const body = { castHash, castText, authorFid, authorUsername, userFid };
+        const res = await fetch('/api/add-bookmark', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || `HTTP ${res.status}`);
+        }
+        return await res.json();
+    }
+
+    function openLibrary() {
+        window.location.href = '/library';
+    }
+
+    window.openLibrary = openLibrary;
+
+    window.retrySave = async function() {
+        retryBtn.classList.remove('visible');
+        openLibraryBtn.classList.remove('visible');
+        setStatus('loading', 'Retrying…', 'Connecting to Farmark');
+        await init();
+    };
+
+    async function init() {
+        try {
+            await sdk.actions.ready();
+
+            const context = await sdk.context;
+            const userFid = context?.user?.fid || parseInt(urlViewerFid) || 0;
+
+            if (!userFid) {
+                setStatus('error', 'Not signed in', 'Open Farmark in Warpcast to save casts');
+                retryBtn.classList.add('visible');
+                return;
+            }
+
+            let castHash = urlHash;
+            let castText = '';
+            let authorFid = parseInt(urlCastFid) || 0;
+            let authorUsername = '';
+
+            // Prefer SDK context (richer data, more reliable)
+            const loc = context?.location;
+            if (loc?.type === 'cast_share') {
+                const cast = loc.cast;
+                castHash        = cast.hash        || urlHash;
+                castText        = cast.text        || '';
+                authorFid       = cast.author?.fid || authorFid;
+                authorUsername  = cast.author?.username || '';
+
+                if (castText) {
+                    castPreview.textContent = castText.length > 120
+                        ? castText.slice(0, 120) + '…'
+                        : castText;
+                    castPreview.classList.add('visible');
+                }
+            }
+
+            if (!castHash) {
+                setStatus('error', 'No cast found', 'Could not identify the cast to save');
+                retryBtn.classList.add('visible');
+                return;
+            }
+
+            setStatus('loading', 'Saving…', castHash.slice(0, 10) + '…');
+
+            await saveCast({ castHash, castText, authorFid, authorUsername, userFid });
+
+            setStatus('success', 'Saved!', 'Cast added to your Farmark library');
+            subtitleText.textContent = 'Your cast has been saved.';
+            openLibraryBtn.classList.add('visible');
+
+        } catch (err) {
+            console.error('Share save error:', err);
+            const msg = err.message || 'Unknown error';
+            if (msg.toLowerCase().includes('duplicate') || msg.toLowerCase().includes('already')) {
+                setStatus('success', 'Already saved', 'This cast is already in your library');
+                openLibraryBtn.classList.add('visible');
+            } else {
+                setStatus('error', 'Save failed', msg);
+                retryBtn.classList.add('visible');
+            }
+        }
+    }
+
+    init();
+</script>
+</body>
+</html>

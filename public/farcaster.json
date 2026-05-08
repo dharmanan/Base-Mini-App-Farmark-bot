@@ -13,6 +13,7 @@
     "buttonTitle": "Open Library",
     "splashImageUrl": "https://farmark.vercel.app/icon.png",
     "splashBackgroundColor": "#1a1b26",
-    "webhookUrl": "https://farmark.vercel.app/api/webhook"
+    "webhookUrl": "https://farmark.vercel.app/api/webhook",
+    "castShareUrl": "https://farmark.vercel.app/share"
   }
 }

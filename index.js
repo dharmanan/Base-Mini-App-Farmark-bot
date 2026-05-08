@@ -280,6 +280,13 @@ app.get('/save-cast', (req, res) => {
 });
 
 // ============================================
+// SHARE EXTENSION - castShareUrl handler
+// ============================================
+app.get('/share', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'share.html'));
+});
+
+// ============================================
 // BOOKMARKLET - One-click save bookmarklet installation
 // ============================================
 app.get('/bookmarklet', (req, res) => {
