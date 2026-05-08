@@ -1014,13 +1014,14 @@
                 <span class="text_button">Save Cast</span>
             </a>
 
-            <button onclick="installCastAction()" class="button" style="cursor:pointer;border:none;">
+            <button onclick="installCastAction()" class="button" style="cursor:pointer;border:none;" title="Install on Warpcast mobile">
                 <div class="dots_border"></div>
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="sparkle">
                     <path class="path" stroke-linejoin="round" stroke-linecap="round" stroke="black" fill="black" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path>
                 </svg>
                 <span class="text_button">Add Save Button</span>
             </button>
+            <div id="cast-action-msg" style="display:none;font-size:12px;color:#888;text-align:center;margin-top:6px;padding:0 8px;"></div>
             
             <a href="/analytics" class="button">
                 <div class="dots_border"></div>
@@ -1158,14 +1159,41 @@
             }
         }
 
-        window.installCastAction = function() {
+        window.installCastAction = async function() {
             const actionUrl = 'https://farmark.vercel.app/api/cast-action';
             const installUrl = `https://warpcast.com/~/add-cast-action?url=${encodeURIComponent(actionUrl)}`;
-            if (sdk && sdk.actions && sdk.actions.openUrl) {
-                sdk.actions.openUrl(installUrl);
-            } else {
-                window.open(installUrl, '_blank');
+            const msgEl = document.getElementById('cast-action-msg');
+
+            function showMsg(text) {
+                if (msgEl) { msgEl.textContent = text; msgEl.style.display = 'block'; }
             }
+
+            // 1) Native SDK method (if available in this SDK version)
+            if (sdk && sdk.actions && typeof sdk.actions.addCastAction === 'function') {
+                try {
+                    await sdk.actions.addCastAction({ url: actionUrl });
+                    return;
+                } catch (err) {
+                    console.warn('addCastAction failed:', err.message);
+                }
+            }
+
+            // 2) Detect mobile: on mobile Warpcast the Universal Link opens the app directly
+            const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+            if (isMobile && sdk && sdk.actions && sdk.actions.openUrl) {
+                // Mobile + inside Warpcast miniapp → Universal Link will open Warpcast app
+                sdk.actions.openUrl(installUrl);
+                return;
+            }
+
+            if (isMobile) {
+                window.location.href = installUrl;
+                return;
+            }
+
+            // Desktop / web client → deep link won't work, show instruction
+            showMsg('📱 Warpcast mobil uygulamasında açın ve Add Save Button butonuna tekrar basın.');
         }
 
         async function syncMentionSaves(fid) {
