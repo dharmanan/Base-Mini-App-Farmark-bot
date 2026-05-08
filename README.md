@@ -7,6 +7,7 @@ Farmark is a Farcaster mini app and backend for saving casts, browsing a persona
 ### Free Features
 
 - Save casts from Farcaster into a personal library.
+- Save casts natively from the Farcaster share sheet after adding Farmark to Apps.
 - Browse bookmarks on the web UI.
 - Search and filter saved casts.
 - Use the Farcaster mini app and frame-based entry flow.
@@ -92,11 +93,44 @@ The app serves Farcaster metadata from:
 
 If you want to preserve the existing Farcaster association, redeploy on the same domain: `farmark.vercel.app`.
 
+## Native Save Flow in Farcaster
+
+Farmark now uses a Farcaster Mini App share extension for native cast saving.
+
+### User Flow
+
+1. Open Farmark and tap `Add to Apps`.
+2. Close and reopen the Farcaster app so the share sheet refreshes.
+3. Open any cast, tap `Share`, and select Farmark.
+4. Farmark opens the share handler and saves the cast automatically.
+
+### What Changed
+
+- The home screen now includes an `Add to Apps` button that calls `sdk.actions.addMiniApp()`.
+- The first app launch shows a one-time onboarding popup explaining the save flow.
+- After a successful add, the app shows a toast reminding the user to close and reopen Farcaster.
+- The share save screen now shows `Open Library` and `Close` actions after saving.
+
+### Technical Implementation
+
+- `/.well-known/farcaster.json` includes `frame.castShareUrl` pointing to `/share`.
+- `index.js` serves the `/share` route.
+- `public/share.html` reads the cast share context from the Farcaster Mini App SDK.
+- When the share context is present, the app sends the cast hash, cast text, author info, and viewer FID to `/api/add-bookmark`.
+- This avoids external browser redirects and does not rely on legacy Cast Action install URLs.
+
+### Important Notes
+
+- The native save entry appears only after the app has been added through `Add to Apps`.
+- Users usually need to fully close and reopen Farcaster once after adding the app.
+- Manual saving is still available at `/save-cast` for direct testing and fallback use.
+
 ## Main Routes
 
 - `/` - main mini app page
 - `/library` - saved casts
 - `/analytics` - analytics dashboard
+- `/share` - Farcaster share extension handler for native save flow
 - `/save-cast` - manual save page
 - `/pro` - current Pro landing page
 - `/pro-wagmi` - alternate NFT mint page

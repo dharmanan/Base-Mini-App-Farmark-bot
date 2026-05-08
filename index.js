@@ -16,16 +16,57 @@ const { requirePro, checkPro } = require('./pro-middleware');
 const { getJoinDate, formatDate, getRelativeTime, MAX_FID_ESTIMATE } = require('./fid-mapper');
 
 const app = express();
+app.disable('x-powered-by');
 
-// 🚨 CRITICAL: COMPREHENSIVE CORS STRUCTURE (For Farcaster servers)
-const corsOptions = {
-  origin: '*', // Tüm kaynaklar izinli
+const trustedOrigins = [
+  'https://farmark.vercel.app',
+  'https://warpcast.com',
+  'https://client.warpcast.com',
+  'https://farcaster.xyz',
+  'https://client.farcaster.xyz',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000'
+];
+
+function isTrustedOrigin(origin = '') {
+  return trustedOrigins.includes(origin);
+}
+
+function buildContentSecurityPolicy() {
+  return [
+    "default-src 'self' https://farmark.vercel.app",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "form-action 'self'",
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://esm.sh",
+    "connect-src 'self' https://farmark.vercel.app https://hub.pinata.cloud https://api.neynar.com https://warpcast.com https://client.warpcast.com https://relay.walletconnect.com https://api.walletconnect.com https://explorer-api.walletconnect.com wss://relay.walletconnect.com https://farcaster.xyz https://client.farcaster.xyz https://wrpcd.net https://*.wrpcd.net https://esm.sh https://*.esm.sh",
+    "img-src 'self' data: https: http:",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data: https:",
+    "frame-src 'self' https://warpcast.com https://client.warpcast.com https://farcaster.xyz https://client.farcaster.xyz",
+    "frame-ancestors 'self' https://warpcast.com https://*.warpcast.com https://farcaster.xyz https://*.farcaster.xyz",
+    "manifest-src 'self'",
+    "media-src 'self' data: https:"
+  ].join('; ');
+}
+
+// Keep API CORS narrow by default. The bookmarklet endpoint below remains open
+// because it is intentionally called from arbitrary Farcaster pages.
+const apiCorsOptions = {
+  origin(origin, callback) {
+    if (!origin || isTrustedOrigin(origin)) {
+      callback(null, true);
+      return;
+    }
+
+    callback(new Error('Not allowed by CORS'));
+  },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
   allowedHeaders: [
-    'Content-Type', 
-    'Authorization', 
-    'X-Requested-With', 
-    'Accept', 
+    'Content-Type',
+    'Authorization',
+    'X-Requested-With',
+    'Accept',
     'Accept-Version',
     'Content-Length',
     'Content-MD5',
@@ -37,8 +78,23 @@ const corsOptions = {
   optionsSuccessStatus: 200
 };
 
-app.use(cors(corsOptions));
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', buildContentSecurityPolicy());
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+
 app.use(express.json());
+app.use('/api', (req, res, next) => {
+  if (req.path === '/add-bookmark') {
+    next();
+    return;
+  }
+
+  cors(apiCorsOptions)(req, res, next);
+});
 
 // Serve static files from public directory
 app.use(express.static(path.join(__dirname, 'public')));
@@ -245,6 +301,13 @@ async function processMentionSaves({ userFid = null, pageSize = 50, maxPages = 2
 
 app.get('/.well-known/farcaster.json', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'farcaster.json'));
+});
+
+app.get('/.well-known/security.txt', (req, res) => {
+  res.type('text/plain');
+  res.sendFile(path.join(__dirname, 'public', '.well-known', 'security.txt'), {
+    dotfiles: 'allow'
+  });
 });
 
 // ============================================
