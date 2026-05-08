@@ -1013,6 +1013,14 @@
                 </svg>
                 <span class="text_button">Save Cast</span>
             </a>
+
+            <button onclick="installCastAction()" class="button" style="cursor:pointer;border:none;">
+                <div class="dots_border"></div>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="sparkle">
+                    <path class="path" stroke-linejoin="round" stroke-linecap="round" stroke="black" fill="black" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path>
+                </svg>
+                <span class="text_button">Add Save Button</span>
+            </button>
             
             <a href="/analytics" class="button">
                 <div class="dots_border"></div>
@@ -1147,6 +1155,16 @@
                 sdk.actions.openUrl(url);
             } else {
                 window.open(url, '_blank');
+            }
+        }
+
+        window.installCastAction = function() {
+            const actionUrl = 'https://farmark.vercel.app/api/cast-action';
+            const installUrl = `https://warpcast.com/~/add-cast-action?url=${encodeURIComponent(actionUrl)}`;
+            if (sdk && sdk.actions && sdk.actions.openUrl) {
+                sdk.actions.openUrl(installUrl);
+            } else {
+                window.open(installUrl, '_blank');
             }
         }
 

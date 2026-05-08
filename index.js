@@ -696,6 +696,105 @@ app.all('/api/cron/process-mentions', async (req, res) => {
   }
 });
 
+// ============================================
+// Cast Action – "Save to Farmark" native button
+// ============================================
+
+// GET: Action metadata (Farcaster reads this to show button label/icon)
+app.get('/api/cast-action', (req, res) => {
+  res.json({
+    name: 'Save to Farmark',
+    icon: 'bookmark',
+    description: 'Save this cast to your Farmark library',
+    aboutUrl: 'https://farmark.vercel.app',
+    action: { type: 'post' }
+  });
+});
+
+// POST: Farcaster calls this when user taps "Save to Farmark" on a cast
+app.post('/api/cast-action', async (req, res) => {
+  try {
+    const { trustedData, untrustedData } = req.body || {};
+
+    if (!trustedData?.messageBytes) {
+      return res.status(400).json({ message: 'Missing messageBytes' });
+    }
+
+    // Validate the Frame message via public Farcaster Hub
+    const HUB_BASE = process.env.FARCASTER_HUB_URL || 'https://hub.pinata.cloud/v1';
+    const rawBytes = Buffer.from(trustedData.messageBytes, 'hex');
+
+    let validatedFid, castFid, castHash;
+
+    try {
+      const validationResp = await axios.post(
+        `${HUB_BASE}/validateMessage`,
+        rawBytes,
+        { headers: { 'Content-Type': 'application/octet-stream' }, timeout: 8000 }
+      );
+      const msg = validationResp.data?.message;
+      if (!validationResp.data?.valid || !msg) {
+        return res.status(400).json({ message: 'Invalid Farcaster message' });
+      }
+      validatedFid = msg.data?.fid;
+      castFid = msg.data?.frameActionBody?.castId?.fid;
+      castHash = msg.data?.frameActionBody?.castId?.hash;
+    } catch (validationErr) {
+      // Hub validation unavailable – fall back to untrustedData (acceptable for non-financial actions)
+      console.warn('Hub validation failed, falling back to untrustedData:', validationErr.message);
+      validatedFid = untrustedData?.fid;
+      castFid = untrustedData?.castId?.fid;
+      castHash = untrustedData?.castId?.hash;
+    }
+
+    if (!validatedFid || !castHash || !castFid) {
+      return res.status(400).json({ message: 'Could not identify user or cast' });
+    }
+
+    // Fetch cast content from Hub
+    let castData;
+    try {
+      castData = await getHubCastById(castFid, castHash);
+    } catch (fetchErr) {
+      console.warn('Could not fetch cast from hub:', fetchErr.message);
+    }
+
+    // Resolve username of cast author
+    let authorUsername = 'unknown';
+    try {
+      authorUsername = (await getUsernameByFid(castFid)) || 'unknown';
+    } catch (_) {}
+
+    // Save to bookmarks
+    const existing = await sql`
+      SELECT id FROM bookmarks
+      WHERE user_fid = ${validatedFid} AND cast_hash = ${castHash}
+      LIMIT 1
+    `;
+
+    if (existing.rows.length > 0) {
+      return res.json({ message: 'Already in your library ✓' });
+    }
+
+    const castText = castData?.text || '';
+    const tags = extractHashtags(castText);
+
+    await saveBookmarkForUser({
+      userFid: validatedFid,
+      castHash,
+      castText,
+      authorFid: castFid,
+      authorUsername,
+      tags
+    });
+
+    res.json({ message: 'Saved to Farmark ✓' });
+  } catch (error) {
+    console.error('Cast action error:', error);
+    res.status(500).json({ message: 'Save failed, try again' });
+  }
+});
+
 app.get('/api/mentions/process', async (req, res) => {
   try {
     const userFid = Number.parseInt(req.query.userFid, 10);
