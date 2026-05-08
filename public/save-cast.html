@@ -558,6 +558,7 @@
 
         // Initialize Farcaster SDK
         let userContext = null;
+        let farcasterSdk = null;
 
         // List of CDN URLs to try
         const sdkUrls = [
@@ -635,6 +636,7 @@
                 }
                 
                 console.log('SDK Object found:', sdk);
+                farcasterSdk = sdk;
 
                 // Initialize/Get Context
                 let context;
@@ -674,6 +676,31 @@
                 fidStatus.style.border = '1px solid #ffeeba';
                 fidStatusText.innerHTML = `⚠️ Could not auto-detect Farcaster ID. Error: ${error.message}`;
             }
+        }
+
+        async function miniAppAuthFetch(input, init) {
+            if (!farcasterSdk?.quickAuth?.getToken) {
+                throw new Error('Mini App authentication is unavailable in this context');
+            }
+
+            const fetchWithToken = async (force = false) => {
+                const { token } = await farcasterSdk.quickAuth.getToken({ force });
+                const headers = new Headers(init?.headers);
+                headers.set('Authorization', 'Bearer ' + token);
+
+                return fetch(input, {
+                    ...init,
+                    headers
+                });
+            };
+
+            const response = await fetchWithToken();
+
+            if (response.status !== 401) {
+                return response;
+            }
+
+            return fetchWithToken(true);
         }
 
         function handleContext(context) {
@@ -796,7 +823,7 @@
                 console.log('Request body:', { userFid: parseInt(fid), castHash, tags: tags ? tags.split(/\s+/).filter(t => t.startsWith('#')) : [] });
 
                 // Add bookmark via API endpoint
-                const response = await fetch(`${baseUrl}/api/add-bookmark`, {
+                const response = await miniAppAuthFetch(`${baseUrl}/api/add-bookmark`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'

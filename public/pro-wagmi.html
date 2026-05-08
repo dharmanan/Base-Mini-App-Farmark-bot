@@ -207,6 +207,7 @@
 
   <script type="module">
     import { sdk } from '@farcaster/miniapp-sdk';
+    import { miniAppAuthFetch } from '/miniapp-auth.js';
     import { createConfig, http } from 'wagmi';
     import { base } from 'wagmi/chains';
     import { farcasterMiniApp } from '@farcaster/miniapp-wagmi-connector';
@@ -332,7 +333,7 @@
         await waitForTransaction(provider, txHash);
 
         // Verify mint on backend
-        const verifyResponse = await fetch('/api/nft/verify-mint', {
+        const verifyResponse = await miniAppAuthFetch('/api/nft/verify-mint', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

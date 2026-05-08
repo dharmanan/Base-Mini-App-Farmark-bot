@@ -1,18 +1,42 @@
 const { sql } = require('./postgres');
 
+function getRequestFid(req) {
+  const authenticatedFid = Number.parseInt(String(req.authenticatedFid || ''), 10);
+  const requestedFid = req.query.fid || req.body.fid || req.body.userFid || req.params.fid;
+
+  if (Number.isInteger(authenticatedFid) && authenticatedFid > 0) {
+    if (requestedFid !== undefined && requestedFid !== null && requestedFid !== '') {
+      const parsedRequestedFid = Number.parseInt(String(requestedFid), 10);
+
+      if (!Number.isInteger(parsedRequestedFid) || parsedRequestedFid !== authenticatedFid) {
+        return { error: 'FID does not match authenticated user' };
+      }
+    }
+
+    return { fid: authenticatedFid };
+  }
+
+  const fallbackFid = Number.parseInt(String(requestedFid || ''), 10);
+
+  if (Number.isInteger(fallbackFid) && fallbackFid > 0) {
+    return { fid: fallbackFid };
+  }
+
+  return { error: 'FID required' };
+}
+
 /**
  * Middleware to check if user has Pro access
  * Usage: app.get('/api/pro-feature', requirePro, (req, res) => {...})
  */
 async function requirePro(req, res, next) {
   try {
-    // Get FID from request (can be in body, params, or query)
-    const fid = req.body.fid || req.params.fid || req.query.fid;
+    const { fid, error } = getRequestFid(req);
     
     if (!fid) {
       return res.status(400).json({ 
         error: 'Pro feature requires authentication',
-        message: 'FID required'
+        message: error || 'FID required'
       });
     }
     
@@ -44,8 +68,7 @@ async function requirePro(req, res, next) {
  */
 async function checkPro(req, res, next) {
   try {
-    // Try query first (most common for GET requests), then body, then params
-    const fid = req.query.fid || req.body.fid || req.params.fid;
+    const { fid } = getRequestFid(req);
     
     console.log(`[checkPro] Checking FID: ${fid}, Type: ${typeof fid}`);
     

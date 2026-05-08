@@ -6,9 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Library - Bookmark</title>
     <!-- v2.1: Fixed data mapping and API response format -->
-    <!-- CSP to allow WalletConnect and Farcaster -->
-    <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self' https://farmark.vercel.app; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://esm.sh; connect-src 'self' https://farmark.vercel.app https://hub.pinata.cloud https://api.neynar.com https://warpcast.com https://client.warpcast.com https://relay.walletconnect.com https://api.walletconnect.com https://explorer-api.walletconnect.com wss://relay.walletconnect.com https://farcaster.xyz https://client.farcaster.xyz https://wrpcd.net https://*.wrpcd.net https://esm.sh https://*.esm.sh; img-src 'self' data: https://* http://*; style-src 'self' 'unsafe-inline'; font-src 'self';">
     <!-- Farcaster SDK for frame context -->
     <style>
         :root {
@@ -690,6 +687,7 @@
 
     <script type="module">
         import { sdk } from 'https://esm.sh/@farcaster/miniapp-sdk';
+        import { miniAppAuthFetch } from '/miniapp-auth.js';
 
         // Initialize without SDK - use URL params for standalone usage
         // let sdk = null; // Removed global let, using imported sdk
@@ -717,7 +715,7 @@
             }
 
             try {
-                const res = await fetch('/api/pro-command', {
+                const res = await miniAppAuthFetch('/api/pro-command', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -774,7 +772,7 @@
             }
 
             try {
-                const res = await fetch('/api/pro-command', {
+                const res = await miniAppAuthFetch('/api/pro-command', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -986,20 +984,29 @@
             }
 
             try {
-                // Construct the export URL
-                const exportUrl = `${window.location.origin}/api/pro/export-bookmarks?fid=${userContext.fid}&format=${format}`;
-                
-                // Open in system browser to bypass sandbox download restrictions
-                if (sdk && sdk.actions && sdk.actions.openUrl) {
-                    sdk.actions.openUrl(exportUrl);
-                    showNotification('✅ Opening export in browser...', 'success');
-                } else {
-                    // Fallback for testing outside of frame
-                    window.open(exportUrl, '_blank');
+                const response = await miniAppAuthFetch(`/api/pro/export-bookmarks?fid=${userContext.fid}&format=${format}`);
+
+                if (!response.ok) {
+                    const errorPayload = await response.json().catch(() => ({}));
+                    throw new Error(errorPayload.error || `HTTP ${response.status}`);
                 }
+
+                const blob = await response.blob();
+                const objectUrl = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                const extension = format === 'csv' ? 'csv' : 'json';
+
+                link.href = objectUrl;
+                link.download = `farmark-bookmarks-${userContext.fid}.${extension}`;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+
+                showNotification('✅ Export ready', 'success');
             } catch (error) {
                 console.error('Export error:', error);
-                showNotification('Failed to open export link', 'error');
+                showNotification('Failed to export bookmarks', 'error');
             }
         };
 
@@ -1067,7 +1074,7 @@
 
                 if (userFid) {
                     try {
-                        await fetch(`/api/mentions/process?userFid=${userFid}`);
+                        await miniAppAuthFetch(`/api/mentions/process?userFid=${userFid}`);
                     } catch (syncError) {
                         console.warn('Mention sync failed:', syncError.message);
                     }
@@ -1091,7 +1098,7 @@
                 // console.log('🔍 Loading bookmarks for FID:', userFid);
 
                 // Fetch bookmarks from API
-                const response = await fetch(`/api/get-bookmarks?fid=${userFid}`);
+                const response = await miniAppAuthFetch(`/api/get-bookmarks?fid=${userFid}`);
 
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}`);
@@ -1361,7 +1368,7 @@
             if (saveBtn) saveBtn.textContent = '…';
 
             try {
-                const res = await fetch(`/api/bookmark/${bookmarkId}/tags`, {
+                const res = await miniAppAuthFetch(`/api/bookmark/${bookmarkId}/tags`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ tags })
@@ -1442,7 +1449,7 @@
                         // console.log('Confirmed delete for:', id);
                         // console.log('Current allBookmarks count:', allBookmarks.length);
                         
-                        const res = await fetch(`/api/delete-bookmark/${id}`, {
+                        const res = await miniAppAuthFetch(`/api/delete-bookmark/${id}`, {
                             method: 'DELETE',
                             headers: { 'Content-Type': 'application/json' }
                         });

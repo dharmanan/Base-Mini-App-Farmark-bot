@@ -622,6 +622,7 @@
     
     <script type="module">
         import { sdk } from 'https://esm.sh/@farcaster/miniapp-sdk'
+        import { miniAppAuthFetch } from '/miniapp-auth.js'
         
         let userFid = null;
         let allBookmarks = [];
@@ -659,7 +660,7 @@
         async function loadAnalytics() {
             try {
                 // Fetch bookmarks
-                const res = await fetch(`/api/get-bookmarks?fid=${userFid}`);
+                const res = await miniAppAuthFetch(`/api/get-bookmarks?fid=${userFid}`);
                 const data = await res.json();
                 allBookmarks = data.bookmarks || [];
                 

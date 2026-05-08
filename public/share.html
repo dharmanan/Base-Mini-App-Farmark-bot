@@ -167,6 +167,7 @@
 
 <script type="module">
     import { sdk } from 'https://esm.sh/@farcaster/miniapp-sdk';
+    import { miniAppAuthFetch } from '/miniapp-auth.js';
 
     const statusIcon   = document.getElementById('statusIcon');
     const spinner      = document.getElementById('spinner');
@@ -200,7 +201,7 @@
 
     async function saveCast({ castHash, castText, authorFid, authorUsername, userFid }) {
         const body = { castHash, castText, authorFid, authorUsername, userFid };
-        const res = await fetch('/api/add-bookmark', {
+        const res = await miniAppAuthFetch('/api/add-bookmark', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),

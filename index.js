@@ -4,6 +4,7 @@ const cors = require('cors');
 const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
+const { Actions, decodeJwt } = require('@farcaster/quick-auth');
 const { sql } = require('./postgres');
 const { initializeDatabase } = require('./db');
 const { getCastsMentioningFid, getCastById: getHubCastById, getUsernameByFid } = require('./hub');
@@ -17,6 +18,18 @@ const { getJoinDate, formatDate, getRelativeTime, MAX_FID_ESTIMATE } = require('
 
 const app = express();
 app.disable('x-powered-by');
+
+const { verifyJwt, verifyJwtWithEndpoint } = Actions;
+
+let QUICK_AUTH_SERVER_ORIGIN = 'https://auth.farcaster.xyz';
+
+try {
+  QUICK_AUTH_SERVER_ORIGIN = new URL(
+    process.env.FARCASTER_QUICK_AUTH_URL || QUICK_AUTH_SERVER_ORIGIN
+  ).origin;
+} catch (error) {
+  console.warn('Invalid FARCASTER_QUICK_AUTH_URL, using default Quick Auth origin');
+}
 
 const trustedOrigins = [
   'https://farmark.vercel.app',
@@ -39,7 +52,7 @@ function buildContentSecurityPolicy() {
     "object-src 'none'",
     "form-action 'self'",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://esm.sh",
-    "connect-src 'self' https://farmark.vercel.app https://hub.pinata.cloud https://api.neynar.com https://warpcast.com https://client.warpcast.com https://relay.walletconnect.com https://api.walletconnect.com https://explorer-api.walletconnect.com wss://relay.walletconnect.com https://farcaster.xyz https://client.farcaster.xyz https://wrpcd.net https://*.wrpcd.net https://esm.sh https://*.esm.sh",
+    `connect-src 'self' https://farmark.vercel.app https://hub.pinata.cloud https://api.neynar.com https://warpcast.com https://client.warpcast.com https://relay.walletconnect.com https://api.walletconnect.com https://explorer-api.walletconnect.com wss://relay.walletconnect.com https://farcaster.xyz https://client.farcaster.xyz https://wrpcd.net https://*.wrpcd.net https://esm.sh https://*.esm.sh ${QUICK_AUTH_SERVER_ORIGIN}`,
     "img-src 'self' data: https: http:",
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data: https:",
@@ -78,6 +91,65 @@ const apiCorsOptions = {
   optionsSuccessStatus: 200
 };
 
+const MINI_APP_AUTH_MODULE = `// Served inline to avoid Vercel bundling this browser module as CommonJS.
+import { sdk } from 'https://esm.sh/@farcaster/miniapp-sdk';
+
+let readyPromise;
+
+async function ensureMiniAppReady() {
+  if (!readyPromise) {
+    readyPromise = (async () => {
+      try {
+        await sdk.actions.ready();
+      } catch (_) {
+        // Some hosts may resolve context/auth without a separate ready acknowledgement.
+      }
+
+      return sdk.context;
+    })();
+  }
+
+  return readyPromise;
+}
+
+export async function miniAppAuthFetch(input, init) {
+  await ensureMiniAppReady();
+
+  if (!sdk.quickAuth || typeof sdk.quickAuth.getToken !== 'function') {
+    throw new Error('Mini App authentication is unavailable in this context');
+  }
+
+  const fetchWithToken = async (force = false) => {
+    const { token } = await sdk.quickAuth.getToken({ force });
+    const headers = new Headers(init?.headers);
+    headers.set('Authorization', 'Bearer ' + token);
+
+    return fetch(input, {
+      ...init,
+      headers
+    });
+  };
+
+  const response = await fetchWithToken();
+
+  if (response.status !== 401) {
+    return response;
+  }
+
+  return fetchWithToken(true);
+}
+
+export async function ensureMiniAppAuthToken(force = false) {
+  await ensureMiniAppReady();
+
+  if (!sdk.quickAuth || typeof sdk.quickAuth.getToken !== 'function') {
+    throw new Error('Mini App authentication is unavailable in this context');
+  }
+
+  return sdk.quickAuth.getToken({ force });
+}
+`;
+
 app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy', buildContentSecurityPolicy());
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -96,12 +168,231 @@ app.use('/api', (req, res, next) => {
   cors(apiCorsOptions)(req, res, next);
 });
 
+app.get('/miniapp-auth.js', (req, res) => {
+  res.type('application/javascript; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=0');
+  res.send(MINI_APP_AUTH_MODULE);
+});
+
 // Serve static files from public directory
 app.use(express.static(path.join(__dirname, 'public')));
 // Serve static files from dist directory (React builds)
 app.use(express.static(path.join(__dirname, 'dist')));
 
 const PORT = process.env.PORT || 3000;
+
+function getBearerToken(req) {
+  const authHeader = req.headers.authorization || '';
+
+  if (!authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+
+  return authHeader.slice(7).trim() || null;
+}
+
+function getRequestHost(req) {
+  return String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+}
+
+async function verifyMiniAppBearerToken(req) {
+  const token = getBearerToken(req);
+
+  if (!token) {
+    const error = new Error('Missing Mini App bearer token');
+    error.statusCode = 401;
+    throw error;
+  }
+
+  const expectedDomain = getRequestHost(req);
+
+  if (!expectedDomain) {
+    const error = new Error('Could not determine request domain');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  let decoded;
+
+  try {
+    decoded = decodeJwt(token);
+  } catch (error) {
+    const invalidTokenError = new Error('Invalid Mini App bearer token');
+    invalidTokenError.statusCode = 401;
+    invalidTokenError.cause = error;
+    throw invalidTokenError;
+  }
+
+  if (decoded.aud !== expectedDomain) {
+    const error = new Error('Mini App bearer token audience mismatch');
+    error.statusCode = 401;
+    throw error;
+  }
+
+  let endpointError;
+
+  try {
+    return await verifyJwtWithEndpoint(
+      { origin: QUICK_AUTH_SERVER_ORIGIN },
+      { token, domain: expectedDomain }
+    );
+  } catch (error) {
+    endpointError = error;
+  }
+
+  try {
+    return await verifyJwt(
+      { origin: QUICK_AUTH_SERVER_ORIGIN },
+      { token, domain: expectedDomain }
+    );
+  } catch (jwksError) {
+    console.error('Mini App bearer token verification failed', {
+      expectedDomain,
+      tokenAudience: decoded.aud,
+      tokenIssuer: decoded.iss,
+      tokenSubject: decoded.sub,
+      endpointError: endpointError?.message || null,
+      jwksError: jwksError?.message || null
+    });
+
+    const failureReason = endpointError?.message || jwksError?.message || 'unknown verification error';
+    const invalidTokenError = new Error(`Mini App bearer token verification failed: ${failureReason}`);
+    invalidTokenError.statusCode = 401;
+    invalidTokenError.cause = jwksError;
+    throw invalidTokenError;
+  }
+}
+
+async function requireMiniAppAuth(req, res, next) {
+  try {
+    const payload = await verifyMiniAppBearerToken(req);
+    const authenticatedFid = Number.parseInt(String(payload.sub), 10);
+
+    if (!Number.isInteger(authenticatedFid) || authenticatedFid <= 0) {
+      return res.status(401).json({ error: 'Invalid Mini App user identity' });
+    }
+
+    req.authTokenPayload = payload;
+    req.authenticatedFid = authenticatedFid;
+    next();
+  } catch (error) {
+    const statusCode = error.statusCode || 401;
+    res.status(statusCode).json({ error: error.message || 'Mini App authentication failed' });
+  }
+}
+
+function getAuthenticatedFid(req) {
+  const fid = Number.parseInt(String(req.authenticatedFid || ''), 10);
+  return Number.isInteger(fid) && fid > 0 ? fid : null;
+}
+
+function ensureAuthorizedFid(req, res, requestedFid, fieldName = 'fid') {
+  const authenticatedFid = getAuthenticatedFid(req);
+  const hasRequestedFid = requestedFid !== undefined && requestedFid !== null && requestedFid !== '';
+  const parsedRequestedFid = hasRequestedFid ? Number.parseInt(String(requestedFid), 10) : null;
+
+  if (!authenticatedFid) {
+    res.status(401).json({ error: 'Mini App authentication required' });
+    return null;
+  }
+
+  if (!hasRequestedFid) {
+    return authenticatedFid;
+  }
+
+  if (!Number.isInteger(parsedRequestedFid) || parsedRequestedFid <= 0) {
+    res.status(400).json({ error: `${fieldName} must be a positive integer` });
+    return null;
+  }
+
+  if (parsedRequestedFid !== authenticatedFid) {
+    res.status(403).json({ error: `${fieldName} does not match authenticated user` });
+    return null;
+  }
+
+  return authenticatedFid;
+}
+
+async function upsertProUserRecord(fid, tokenId, mintTxHash, walletAddress) {
+  await sql`
+    INSERT INTO pro_users (fid, nft_token_id, mint_tx_hash, wallet_address, created_at)
+    VALUES (
+      ${fid},
+      ${tokenId},
+      ${mintTxHash},
+      ${walletAddress},
+      NOW()
+    )
+    ON CONFLICT (fid) DO UPDATE SET
+      nft_token_id = CASE
+        WHEN EXCLUDED.mint_tx_hash NOT LIKE 'onchain-recovery-token-%'
+          AND EXCLUDED.nft_token_id >= pro_users.nft_token_id
+        THEN EXCLUDED.nft_token_id
+        WHEN (pro_users.mint_tx_hash IS NULL OR pro_users.mint_tx_hash = '' OR pro_users.mint_tx_hash LIKE 'onchain-recovery-token-%')
+          AND EXCLUDED.nft_token_id >= pro_users.nft_token_id
+        THEN EXCLUDED.nft_token_id
+        ELSE pro_users.nft_token_id
+      END,
+      mint_tx_hash = CASE
+        WHEN EXCLUDED.mint_tx_hash NOT LIKE 'onchain-recovery-token-%'
+          AND EXCLUDED.nft_token_id >= pro_users.nft_token_id
+        THEN EXCLUDED.mint_tx_hash
+        WHEN (pro_users.mint_tx_hash IS NULL OR pro_users.mint_tx_hash = '' OR pro_users.mint_tx_hash LIKE 'onchain-recovery-token-%')
+          AND EXCLUDED.nft_token_id >= pro_users.nft_token_id
+        THEN EXCLUDED.mint_tx_hash
+        ELSE pro_users.mint_tx_hash
+      END,
+      wallet_address = CASE
+        WHEN EXCLUDED.mint_tx_hash NOT LIKE 'onchain-recovery-token-%'
+          AND EXCLUDED.nft_token_id >= pro_users.nft_token_id
+        THEN EXCLUDED.wallet_address
+        WHEN (pro_users.mint_tx_hash IS NULL OR pro_users.mint_tx_hash = '' OR pro_users.mint_tx_hash LIKE 'onchain-recovery-token-%')
+          AND EXCLUDED.nft_token_id >= pro_users.nft_token_id
+        THEN EXCLUDED.wallet_address
+        ELSE pro_users.wallet_address
+      END
+  `;
+}
+
+function requireSecretToken(expectedSecret, errorLabel) {
+  return function secretTokenMiddleware(req, res, next) {
+    if (!expectedSecret) {
+      return res.status(503).json({ error: `${errorLabel} is not configured` });
+    }
+
+    if (getBearerToken(req) !== expectedSecret) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    next();
+  };
+}
+
+const requireAdminKey = requireSecretToken(process.env.ADMIN_KEY, 'ADMIN_KEY');
+const requireWebhookSecret = requireSecretToken(
+  process.env.WEBHOOK_SECRET || process.env.ADMIN_KEY,
+  'WEBHOOK_SECRET'
+);
+
+function requireCronAuth(req, res, next) {
+  const configuredSecret = process.env.CRON_SECRET;
+
+  if (configuredSecret) {
+    return requireSecretToken(configuredSecret, 'CRON_SECRET')(req, res, next);
+  }
+
+  const vercelCronHeader = String(req.headers['x-vercel-cron'] || '');
+  const userAgent = String(req.headers['user-agent'] || '').toLowerCase();
+
+  if (vercelCronHeader === '1' || userAgent.includes('vercel-cron')) {
+    return next();
+  }
+
+  return res.status(401).json({ error: 'Unauthorized' });
+}
 
 function decodeBase64UrlJson(value) {
   const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
@@ -405,22 +696,44 @@ app.post('/api/frame/save', async (req, res) => {
 
     const { untrustedData, trustedData } = req.body;
 
-    if (!untrustedData || !untrustedData.fid) {
+    if (!trustedData?.messageBytes) {
+      return res.status(400).json({ message: 'Invalid frame request' });
+    }
+
+    const HUB_BASE = process.env.FARCASTER_HUB_URL || 'https://hub.pinata.cloud/v1';
+    const rawBytes = Buffer.from(trustedData.messageBytes, 'hex');
+
+    let userFid;
+    let castHash;
+
+    try {
+      const validationResp = await axios.post(
+        `${HUB_BASE}/validateMessage`,
+        rawBytes,
+        { headers: { 'Content-Type': 'application/octet-stream' }, timeout: 8000 }
+      );
+      const msg = validationResp.data?.message;
+
+      if (!validationResp.data?.valid || !msg) {
+        return res.status(400).json({ message: 'Invalid Farcaster message' });
+      }
+
+      userFid = msg.data?.fid;
+      castHash = msg.data?.frameActionBody?.castId?.hash;
+    } catch (validationErr) {
+      console.warn('[FRAME] Hub validation failed:', validationErr.message);
+      return res.status(400).json({ message: 'Invalid Farcaster message' });
+    }
+
+    if (!userFid) {
       // console.log('[FRAME] ❌ Missing FID');
       return res.status(400).json({
         message: 'Invalid frame request'
       });
     }
 
-    const userFid = untrustedData.fid;
-
-    // castId can be either a string (hash) or object with hash property
-    let castHash = typeof untrustedData.castId === 'string'
-      ? untrustedData.castId
-      : untrustedData.castId?.hash;
-
     // console.log('[FRAME] FID:', userFid);
-    // console.log('[FRAME] Cast ID (raw):', untrustedData.castId);
+    // console.log('[FRAME] Cast ID (raw):', untrustedData?.castId);
     // console.log('[FRAME] Cast Hash (extracted):', castHash);
 
     if (!castHash) {
@@ -661,7 +974,7 @@ app.get('/api', (req, res) => {
 // ============================================
 // 1. /api/webhooks/mentions
 // ============================================
-app.post('/api/webhooks/mentions', async (req, res) => {
+app.post('/api/webhooks/mentions', requireWebhookSecret, async (req, res) => {
   try {
     const { data } = req.body;
 
@@ -719,7 +1032,7 @@ app.post('/api/webhooks/mentions', async (req, res) => {
 // ============================================
 // 2. /api/cron/send-summaries
 // ============================================
-app.all('/api/cron/send-summaries', async (req, res) => {
+app.all('/api/cron/send-summaries', requireCronAuth, async (req, res) => {
   try {
     // Get unsent notifications
     const result = await sql`
@@ -756,7 +1069,7 @@ app.all('/api/cron/send-summaries', async (req, res) => {
   }
 });
 
-app.all('/api/cron/process-mentions', async (req, res) => {
+app.all('/api/cron/process-mentions', requireCronAuth, async (req, res) => {
   try {
     const result = await processMentionSaves();
     res.json({ success: true, ...result });
@@ -810,11 +1123,8 @@ app.post('/api/cast-action', async (req, res) => {
       castFid = msg.data?.frameActionBody?.castId?.fid;
       castHash = msg.data?.frameActionBody?.castId?.hash;
     } catch (validationErr) {
-      // Hub validation unavailable – fall back to untrustedData (acceptable for non-financial actions)
-      console.warn('Hub validation failed, falling back to untrustedData:', validationErr.message);
-      validatedFid = untrustedData?.fid;
-      castFid = untrustedData?.castId?.fid;
-      castHash = untrustedData?.castId?.hash;
+      console.warn('Hub validation failed for cast-action:', validationErr.message);
+      return res.status(400).json({ message: 'Invalid Farcaster message' });
     }
 
     if (!validatedFid || !castHash || !castFid) {
@@ -865,12 +1175,12 @@ app.post('/api/cast-action', async (req, res) => {
   }
 });
 
-app.get('/api/mentions/process', async (req, res) => {
+app.get('/api/mentions/process', requireMiniAppAuth, async (req, res) => {
   try {
-    const userFid = Number.parseInt(req.query.userFid, 10);
+    const userFid = ensureAuthorizedFid(req, res, req.query.userFid, 'userFid');
 
-    if (!Number.isInteger(userFid) || userFid <= 0) {
-      return res.status(400).json({ error: 'userFid query param is required' });
+    if (!userFid) {
+      return;
     }
 
     const result = await processMentionSaves({
@@ -889,14 +1199,8 @@ app.get('/api/mentions/process', async (req, res) => {
 // ============================================
 // Database Migration Endpoint (Admin Only)
 // ============================================
-app.post('/api/admin/add-ai-summary-column', async (req, res) => {
+app.post('/api/admin/add-ai-summary-column', requireAdminKey, async (req, res) => {
   try {
-    const { adminKey } = req.body;
-
-    if (adminKey !== process.env.ADMIN_KEY) {
-      return res.status(403).json({ error: 'Unauthorized' });
-    }
-
     await sql`
       ALTER TABLE bookmarks 
       ADD COLUMN IF NOT EXISTS ai_summary TEXT;
@@ -922,25 +1226,20 @@ app.post('/api/admin/add-ai-summary-column', async (req, res) => {
 // ============================================
 // 2.5 /api/add-bookmark (for testing)
 // ============================================
-app.options('/api/add-bookmark', (req, res) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type');
-  res.sendStatus(200);
-});
+app.options('/api/add-bookmark', cors(apiCorsOptions));
 
-app.post('/api/add-bookmark', async (req, res) => {
-  // CORS headers for bookmarklet
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type');
-
+app.post('/api/add-bookmark', requireMiniAppAuth, async (req, res) => {
   try {
     // v7: Backend akıllı - Neynar'a URL ile sor, Neynar hash'i döndürecek
     const { userFid, url, castHash, castText, authorFid, authorUsername, tags } = req.body;
+    const effectiveUserFid = ensureAuthorizedFid(req, res, userFid, 'userFid');
 
-    if (!userFid || (!url && !castHash)) {
-      return res.status(400).json({ error: 'userFid and (url or castHash) required' });
+    if (!effectiveUserFid) {
+      return;
+    }
+
+    if (!url && !castHash) {
+      return res.status(400).json({ error: 'url or castHash required' });
     }
 
     let finalCastHash = castHash || '';
@@ -997,32 +1296,19 @@ app.post('/api/add-bookmark', async (req, res) => {
     const castTags = tags && tags.length > 0 ? tags : (finalCastText.match(/#\w+/g) || []);
     console.log('[add-bookmark] Final tags to save:', castTags);
 
-    // STEP 3: Add User
-    await sql`
-      INSERT INTO users (fid, created_at)
-      VALUES (${userFid}, NOW())
-      ON CONFLICT (fid) DO NOTHING
-    `;
-
-    // STEP 4: Save Bookmark
-    const result = await sql`
-      INSERT INTO bookmarks (user_fid, cast_hash, cast_text, author_fid, author_username, tags, saved_at)
-      VALUES (
-        ${userFid}, 
-        ${finalCastHash}, 
-        ${finalCastText},
-        ${finalAuthorFid},
-        ${finalAuthorUsername},
-        ${castTags}, 
-        NOW()
-      )
-      RETURNING *;
-    `;
+    const bookmark = await saveBookmarkForUser({
+      userFid: effectiveUserFid,
+      castHash: finalCastHash,
+      castText: finalCastText,
+      authorFid: finalAuthorFid,
+      authorUsername: finalAuthorUsername,
+      tags: castTags
+    });
 
     console.log('[add-bookmark] ✅ Bookmark saved:', finalCastHash);
     res.json({
       success: true,
-      bookmark: result.rows[0],
+      bookmark,
       message: 'Cast saved successfully!'
     });
   } catch (error) {
@@ -1146,12 +1432,13 @@ app.get('/api/user-avatar', async (req, res) => {
 // ============================================
 // 3. /api/get-bookmarks
 // ============================================
-app.get('/api/get-bookmarks', async (req, res) => {
+app.get('/api/get-bookmarks', requireMiniAppAuth, async (req, res) => {
   try {
     const { fid, query, tag } = req.query;
+    const effectiveFid = ensureAuthorizedFid(req, res, fid, 'fid');
 
-    if (!fid) {
-      return res.status(400).json({ error: 'fid required' });
+    if (!effectiveFid) {
+      return;
     }
 
     let bookmarks;
@@ -1161,7 +1448,7 @@ app.get('/api/get-bookmarks', async (req, res) => {
         // Full-text search
         bookmarks = await sql`
           SELECT * FROM bookmarks
-          WHERE user_fid = ${fid} 
+          WHERE user_fid = ${effectiveFid} 
             AND cast_text ILIKE ${'%' + query + '%'}
             AND cast_text IS NOT NULL 
             AND cast_text != '' 
@@ -1176,7 +1463,7 @@ app.get('/api/get-bookmarks', async (req, res) => {
         // Tag filtering
         bookmarks = await sql`
           SELECT * FROM bookmarks
-          WHERE user_fid = ${fid} 
+          WHERE user_fid = ${effectiveFid} 
             AND ${tag} = ANY(tags)
             AND cast_text IS NOT NULL 
             AND cast_text != '' 
@@ -1191,7 +1478,7 @@ app.get('/api/get-bookmarks', async (req, res) => {
         // All bookmarks
         bookmarks = await sql`
           SELECT * FROM bookmarks
-          WHERE user_fid = ${fid}
+          WHERE user_fid = ${effectiveFid}
             AND cast_text IS NOT NULL 
             AND cast_text != '' 
             AND cast_text NOT ILIKE '%not available%'
@@ -1205,7 +1492,7 @@ app.get('/api/get-bookmarks', async (req, res) => {
 
       // CRITICAL CHECK: If no bookmarks exist, return empty array
       if (bookmarks.rows.length === 0) {
-        console.log(`ℹ️ FID ${fid} için kayıtlı cast bulunamadı.`);
+        console.log(`ℹ️ FID ${effectiveFid} için kayıtlı cast bulunamadı.`);
         return res.json({ bookmarks: [] });
       }
 
@@ -1244,7 +1531,7 @@ app.get('/api/get-bookmarks', async (req, res) => {
           tags: row.tags || []
         }));
 
-      console.log(`✅ Sending ${formattedBookmarks.length} bookmarks for ${fid}.`);
+      console.log(`✅ Sending ${formattedBookmarks.length} bookmarks for ${effectiveFid}.`);
 
       // Return formatted bookmarks
       res.json({ bookmarks: formattedBookmarks });
@@ -1261,17 +1548,22 @@ app.get('/api/get-bookmarks', async (req, res) => {
 // ============================================
 // 4. /api/pro-command
 // ============================================
-app.post('/api/pro-command', async (req, res) => {
+app.post('/api/pro-command', requireMiniAppAuth, async (req, res) => {
   try {
     const { userFid, castHash, command } = req.body;
+    const effectiveUserFid = ensureAuthorizedFid(req, res, userFid, 'userFid');
 
-    if (!userFid || !castHash || !command) {
+    if (!effectiveUserFid) {
+      return;
+    }
+
+    if (!castHash || !command) {
       return res.status(400).json({ error: 'Invalid data' });
     }
 
     // Check if user is pro
     const userResult = await sql`
-      SELECT is_pro_user FROM users WHERE fid = ${userFid}
+      SELECT is_pro_user FROM users WHERE fid = ${effectiveUserFid}
     `;
     const isPro = userResult.rows.length > 0 && userResult.rows[0].is_pro_user;
 
@@ -1285,7 +1577,7 @@ app.post('/api/pro-command', async (req, res) => {
       try {
         const bookmark = await sql`
           SELECT * FROM bookmarks
-          WHERE user_fid = ${userFid} AND cast_hash = ${castHash}
+          WHERE user_fid = ${effectiveUserFid} AND cast_hash = ${castHash}
           LIMIT 1
         `;
 
@@ -1314,13 +1606,13 @@ app.post('/api/pro-command', async (req, res) => {
           await sql`
             UPDATE bookmarks
             SET ai_summary = ${summary}
-            WHERE user_fid = ${userFid} AND cast_hash = ${castHash}
+            WHERE user_fid = ${effectiveUserFid} AND cast_hash = ${castHash}
           `;
 
           // Log command
           await sql`
             INSERT INTO pro_commands (user_fid, command, success, duration_ms)
-            VALUES (${userFid}, 'add-summary', true, ${duration})
+            VALUES (${effectiveUserFid}, 'add-summary', true, ${duration})
           `;
 
           return res.json({
@@ -1346,7 +1638,7 @@ app.post('/api/pro-command', async (req, res) => {
       try {
         const bookmark = await sql`
           SELECT * FROM bookmarks
-          WHERE user_fid = ${userFid} AND cast_hash = ${castHash}
+          WHERE user_fid = ${effectiveUserFid} AND cast_hash = ${castHash}
           LIMIT 1
         `;
 
@@ -1380,7 +1672,7 @@ app.post('/api/pro-command', async (req, res) => {
             await sql`
               UPDATE bookmarks
               SET turkish_translation = ${translation}
-              WHERE user_fid = ${userFid} AND cast_hash = ${castHash}
+              WHERE user_fid = ${effectiveUserFid} AND cast_hash = ${castHash}
             `;
           } catch (colError) {
             // Column might not exist yet, that's ok - we still return the translation
@@ -1390,7 +1682,7 @@ app.post('/api/pro-command', async (req, res) => {
           // Log command
           await sql`
             INSERT INTO pro_commands (user_fid, command, success, duration_ms)
-            VALUES (${userFid}, 'translate', true, ${duration})
+            VALUES (${effectiveUserFid}, 'translate', true, ${duration})
           `;
 
           return res.json({
@@ -1434,9 +1726,9 @@ app.post('/api/pro-command', async (req, res) => {
       }
 
       // Check cache first
-      const cachedSummary = summaryCache.get(userFid);
+      const cachedSummary = summaryCache.get(effectiveUserFid);
       if (cachedSummary) {
-        console.log(`[CACHE HIT] Returning cached summary for user ${userFid}`);
+        console.log(`[CACHE HIT] Returning cached summary for user ${effectiveUserFid}`);
         return res.json({
           success: true,
           summary: cachedSummary.summary,
@@ -1449,7 +1741,7 @@ app.post('/api/pro-command', async (req, res) => {
       // Get all casts from library and summarize
       const bookmarks = await sql`
         SELECT cast_text FROM bookmarks
-        WHERE user_fid = ${userFid}
+        WHERE user_fid = ${effectiveUserFid}
         LIMIT 10
       `;
 
@@ -1464,7 +1756,7 @@ app.post('/api/pro-command', async (req, res) => {
 
         if (summary) {
           // Cache the summary
-          summaryCache.set(userFid, {
+          summaryCache.set(effectiveUserFid, {
             summary,
             castCount: texts.length,
             cached_at: new Date().toISOString()
@@ -1476,7 +1768,7 @@ app.post('/api/pro-command', async (req, res) => {
           // Log successful command
           await sql`
             INSERT INTO pro_commands (user_fid, command, success, duration_ms)
-            VALUES (${userFid}, 'summarize', true, ${duration})
+            VALUES (${effectiveUserFid}, 'summarize', true, ${duration})
           `;
 
           success = true;
@@ -1491,7 +1783,7 @@ app.post('/api/pro-command', async (req, res) => {
           const duration = Date.now() - startTime;
           await sql`
             INSERT INTO pro_commands (user_fid, command, success, duration_ms)
-            VALUES (${userFid}, 'summarize', false, ${duration})
+            VALUES (${effectiveUserFid}, 'summarize', false, ${duration})
           `;
 
           res.status(503).json({
@@ -1505,7 +1797,7 @@ app.post('/api/pro-command', async (req, res) => {
         const duration = Date.now() - startTime;
         await sql`
           INSERT INTO pro_commands (user_fid, command, success, duration_ms)
-          VALUES (${userFid}, 'summarize', false, ${duration})
+          VALUES (${effectiveUserFid}, 'summarize', false, ${duration})
         `;
 
         console.error('AI error in pro-command:', aiError.message);
@@ -1535,21 +1827,8 @@ app.post('/api/pro-command', async (req, res) => {
 // ============================================
 // Analytics endpoint (for monitoring)
 // ============================================
-app.get('/api/analytics', async (req, res) => {
+app.get('/api/analytics', requireAdminKey, async (req, res) => {
   try {
-    // Check Authorization header first, then query param for backwards compatibility
-    const authHeader = req.headers.authorization;
-    let adminKey = req.query.key;
-
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      adminKey = authHeader.substring(7);
-    }
-
-    // Simple admin key check (use stronger auth in production)
-    if (adminKey !== process.env.ADMIN_KEY) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-
     // Get cache stats
     const cacheStats = summaryCache.getStats();
 
@@ -1616,20 +1895,8 @@ app.get('/api/analytics', async (req, res) => {
 // ============================================
 // Cache status endpoint
 // ============================================
-app.get('/api/cache/stats', async (req, res) => {
+app.get('/api/cache/stats', requireAdminKey, async (req, res) => {
   try {
-    // Check Authorization header first, then query param for backwards compatibility
-    const authHeader = req.headers.authorization;
-    let adminKey = req.query.key;
-
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      adminKey = authHeader.substring(7);
-    }
-
-    if (adminKey !== process.env.ADMIN_KEY) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-
     res.json({
       timestamp: new Date().toISOString(),
       cache: summaryCache.getStats()
@@ -1643,14 +1910,9 @@ app.get('/api/cache/stats', async (req, res) => {
 // ============================================
 // Cache control endpoint
 // ============================================
-app.post('/api/cache/clear', async (req, res) => {
+app.post('/api/cache/clear', requireAdminKey, async (req, res) => {
   try {
-    const adminKey = req.query.key;
     const action = req.body.action || 'clear';
-
-    if (adminKey !== process.env.ADMIN_KEY) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
 
     if (action === 'clear') {
       summaryCache.clear();
@@ -1670,20 +1932,9 @@ app.post('/api/cache/clear', async (req, res) => {
 // ============================================
 // Alert endpoints
 // ============================================
-app.get('/api/alerts/history', async (req, res) => {
+app.get('/api/alerts/history', requireAdminKey, async (req, res) => {
   try {
-    // Check Authorization header first, then query param for backwards compatibility
-    const authHeader = req.headers.authorization;
-    let adminKey = req.query.key;
     const hours = parseInt(req.query.hours) || 24;
-
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      adminKey = authHeader.substring(7);
-    }
-
-    if (adminKey !== process.env.ADMIN_KEY) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
 
     const history = await alertSystem.getAlertHistory(hours);
     res.json({
@@ -1697,15 +1948,10 @@ app.get('/api/alerts/history', async (req, res) => {
   }
 });
 
-app.get('/api/alerts/quota/:userFid', async (req, res) => {
+app.get('/api/alerts/quota/:userFid', requireAdminKey, async (req, res) => {
   try {
-    const adminKey = req.query.key;
     const userFid = parseInt(req.params.userFid);
     const quota = parseInt(req.query.quota) || 30; // Monthly quota
-
-    if (adminKey !== process.env.ADMIN_KEY) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
 
     const quotaStatus = await alertSystem.checkUserQuota(userFid, quota);
     res.json(quotaStatus);
@@ -1749,12 +1995,17 @@ app.get('/api/nft/mint-info', async (req, res) => {
 /**
  * Verify mint transaction and update user's Pro status
  */
-app.post('/api/nft/verify-mint', async (req, res) => {
+app.post('/api/nft/verify-mint', requireMiniAppAuth, async (req, res) => {
   try {
     const { txHash, fid } = req.body;
+    const effectiveFid = ensureAuthorizedFid(req, res, fid, 'fid');
 
-    if (!txHash || !fid) {
-      return res.status(400).json({ error: 'txHash and fid required' });
+    if (!effectiveFid) {
+      return;
+    }
+
+    if (!txHash) {
+      return res.status(400).json({ error: 'txHash required' });
     }
 
     // Verify the transaction
@@ -1765,32 +2016,27 @@ app.post('/api/nft/verify-mint', async (req, res) => {
     }
 
     // Check if the FID matches
-    if (verification.fid !== parseInt(fid)) {
+    if (verification.fid !== effectiveFid) {
       return res.status(400).json({ error: 'FID mismatch' });
     }
 
     // Update user's Pro status in database
     await sql`
       INSERT INTO users (fid, is_pro_user, created_at)
-      VALUES (${fid}, true, NOW())
+      VALUES (${effectiveFid}, true, NOW())
       ON CONFLICT (fid) 
       DO UPDATE SET is_pro_user = true
     `;
 
     // Record the mint in pro_users table
-    await sql`
-      INSERT INTO pro_users (fid, nft_token_id, mint_tx_hash, wallet_address, created_at)
-      VALUES (
-        ${fid}, 
-        ${verification.tokenId}, 
-        ${txHash},
-        ${verification.minter},
-        NOW()
-      )
-      ON CONFLICT (fid) DO NOTHING
-    `;
+    await upsertProUserRecord(
+      effectiveFid,
+      verification.tokenId,
+      txHash,
+      verification.minter
+    );
 
-    console.log(`✅ Pro NFT verified for FID ${fid}, Token ID ${verification.tokenId}`);
+    console.log(`✅ Pro NFT verified for FID ${effectiveFid}, Token ID ${verification.tokenId}`);
 
     res.json({
       success: true,
@@ -1842,17 +2088,12 @@ app.get('/api/nft/check-pro/:fid', async (req, res) => {
         `;
 
         // Record in pro_users table
-        await sql`
-          INSERT INTO pro_users (fid, nft_token_id, mint_tx_hash, wallet_address, created_at)
-          VALUES (
-            ${fid},
-            ${onChainStatus.tokenId},
-            ${recoveredTxHash},
-            ${onChainStatus.minter},
-            NOW()
-          )
-          ON CONFLICT (fid) DO NOTHING
-        `;
+        await upsertProUserRecord(
+          fid,
+          onChainStatus.tokenId,
+          recoveredTxHash,
+          onChainStatus.minter
+        );
         
         isPro = true;
         source = 'blockchain_sync';
@@ -1896,11 +2137,12 @@ app.get('/api/nft/check-wallet/:address', async (req, res) => {
  * This endpoint receives blockchain events from Alchemy/Infura
  * and automatically activates Pro membership
  */
-app.post('/api/nft/webhook', async (req, res) => {
+app.post('/api/nft/webhook', requireWebhookSecret, async (req, res) => {
   try {
     console.log('🔔 NFT Webhook received:', JSON.stringify(req.body, null, 2));
 
     const { event } = req.body;
+    const MINT_EVENT_SIG = '0xc191d4a8fcecb3e191d546e456348350fdbed74fec3f610d9192dcaf955b02c9';
 
     // Alchemy webhook format
     if (event && event.activity) {
@@ -1911,9 +2153,9 @@ app.post('/api/nft/webhook', async (req, res) => {
         if (activity.log && activity.log.topics && activity.log.topics[0]) {
           const eventSignature = activity.log.topics[0];
 
-          // ProAccessMinted event signature
-          // keccak256("ProAccessMinted(address,uint256,uint256)")
-          const MINT_EVENT_SIG = '0xc191d4a8fcecb3e191d546e456348350fdbed74fec3f610d9192dcaf955b02c9';
+          if (eventSignature !== MINT_EVENT_SIG) {
+            continue;
+          }
 
           // Parse the event data
           let minter, fid, tokenId;
@@ -1945,17 +2187,12 @@ app.post('/api/nft/webhook', async (req, res) => {
             `;
 
             // Record in pro_users table
-            await sql`
-              INSERT INTO pro_users (fid, nft_token_id, mint_tx_hash, wallet_address, created_at)
-              VALUES (
-                ${fid},
-                ${tokenId},
-                ${activity.hash},
-                ${minter},
-                NOW()
-              )
-              ON CONFLICT (fid) DO NOTHING
-            `;
+            await upsertProUserRecord(
+              fid,
+              tokenId,
+              activity.hash,
+              minter
+            );
 
             console.log(`🎉 Pro membership auto-activated for FID ${fid}`);
           }
@@ -1967,7 +2204,7 @@ app.post('/api/nft/webhook', async (req, res) => {
     else if (req.body.logs) {
       for (const log of req.body.logs) {
         // Parse ProAccessMinted event
-        if (log.topics && log.topics.length >= 3) {
+        if (log.topics && log.topics.length >= 3 && log.topics[0] === MINT_EVENT_SIG) {
           // topics[0] = event signature
           // topics[1] = indexed minter address
           // topics[2] = indexed fid
@@ -1987,17 +2224,12 @@ app.post('/api/nft/webhook', async (req, res) => {
             DO UPDATE SET is_pro_user = true
           `;
 
-          await sql`
-            INSERT INTO pro_users (fid, nft_token_id, mint_tx_hash, wallet_address, created_at)
-            VALUES (
-              ${fid},
-              ${tokenId},
-              ${log.transactionHash},
-              ${minter},
-              NOW()
-            )
-            ON CONFLICT (fid) DO NOTHING
-          `;
+          await upsertProUserRecord(
+            fid,
+            tokenId,
+            log.transactionHash,
+            minter
+          );
 
           console.log(`🎉 Pro membership auto-activated for FID ${fid}`);
         }
@@ -2015,7 +2247,7 @@ app.post('/api/nft/webhook', async (req, res) => {
 /**
  * Debug endpoint - check Pro status directly
  */
-app.get('/api/debug/check-pro/:fid', async (req, res) => {
+app.get('/api/debug/check-pro/:fid', requireAdminKey, async (req, res) => {
   try {
     const { fid } = req.params;
     
@@ -2056,7 +2288,7 @@ app.get('/api/debug/check-pro/:fid', async (req, res) => {
  * 5. Post URL: https://farmark.vercel.app/api/nft/webhook
  * 6. The webhook will automatically activate Pro membership when NFT is minted
  */
-app.post('/api/pro/activate', async (req, res) => {
+app.post('/api/pro/activate', requireAdminKey, async (req, res) => {
   try {
     const fid = req.query.fid || req.body.fid;
 
@@ -2189,9 +2421,10 @@ app.get('/api/nft-image/:tokenId', (req, res) => {
 /**
  * PRO: Generate AI summary of user's bookmarks
  */
-app.post('/api/pro/summarize-bookmarks', requirePro, async (req, res) => {
+app.post('/api/pro/summarize-bookmarks', requireMiniAppAuth, requirePro, async (req, res) => {
   try {
-    const { fid, period = 'week' } = req.body;
+    const { period = 'week' } = req.body;
+    const effectiveFid = req.userFid || req.authenticatedFid;
 
     // Get user's recent bookmarks
     let bookmarks;
@@ -2200,7 +2433,7 @@ app.post('/api/pro/summarize-bookmarks', requirePro, async (req, res) => {
       bookmarks = await sql`
         SELECT cast_text, cast_hash, author_username, saved_at, tags
         FROM bookmarks
-        WHERE user_fid = ${fid}
+        WHERE user_fid = ${effectiveFid}
         AND saved_at >= NOW() - INTERVAL '1 day'
         ORDER BY saved_at DESC
         LIMIT 50
@@ -2209,7 +2442,7 @@ app.post('/api/pro/summarize-bookmarks', requirePro, async (req, res) => {
       bookmarks = await sql`
         SELECT cast_text, cast_hash, author_username, saved_at, tags
         FROM bookmarks
-        WHERE user_fid = ${fid}
+        WHERE user_fid = ${effectiveFid}
         AND saved_at >= NOW() - INTERVAL '30 days'
         ORDER BY saved_at DESC
         LIMIT 50
@@ -2218,7 +2451,7 @@ app.post('/api/pro/summarize-bookmarks', requirePro, async (req, res) => {
       bookmarks = await sql`
         SELECT cast_text, cast_hash, author_username, saved_at, tags
         FROM bookmarks
-        WHERE user_fid = ${fid}
+        WHERE user_fid = ${effectiveFid}
         AND saved_at >= NOW() - INTERVAL '7 days'
         ORDER BY saved_at DESC
         LIMIT 50
@@ -2257,9 +2490,10 @@ app.post('/api/pro/summarize-bookmarks', requirePro, async (req, res) => {
 /**
  * PRO: Advanced search with AI-powered insights
  */
-app.get('/api/pro/search-advanced', requirePro, async (req, res) => {
+app.get('/api/pro/search-advanced', requireMiniAppAuth, requirePro, async (req, res) => {
   try {
-    const { fid, query, limit = 20 } = req.query;
+    const { query, limit = 20 } = req.query;
+    const effectiveFid = req.userFid || req.authenticatedFid;
 
     // Search bookmarks with full-text search
     const results = await sql`
@@ -2274,7 +2508,7 @@ app.get('/api/pro/search-advanced', requirePro, async (req, res) => {
           plainto_tsquery('english', ${query})
         ) as relevance
       FROM bookmarks
-      WHERE user_fid = ${fid}
+      WHERE user_fid = ${effectiveFid}
       AND to_tsvector('english', cast_text) @@ plainto_tsquery('english', ${query})
       ORDER BY relevance DESC, saved_at DESC
       LIMIT ${limit}
@@ -2291,7 +2525,7 @@ app.get('/api/pro/search-advanced', requirePro, async (req, res) => {
     const results = await sql`
       SELECT cast_hash, cast_text, author_username, saved_at, tags
       FROM bookmarks
-      WHERE user_fid = ${req.query.fid}
+      WHERE user_fid = ${req.userFid || req.authenticatedFid}
       AND cast_text ILIKE ${'%' + req.query.query + '%'}
       ORDER BY saved_at DESC
       LIMIT ${req.query.limit || 20}
@@ -2312,7 +2546,7 @@ app.get('/api/pro/search-advanced', requirePro, async (req, res) => {
 /**
  * Test export endpoint (without middleware)
  */
-app.get('/api/test-export/:fid', async (req, res) => {
+app.get('/api/test-export/:fid', requireAdminKey, async (req, res) => {
   try {
     const { fid } = req.params;
     const { format = 'json' } = req.query;
@@ -2360,15 +2594,16 @@ app.get('/api/test-export/:fid', async (req, res) => {
   }
 });
 
-app.get('/api/pro/export-bookmarks', checkPro, async (req, res) => {
+app.get('/api/pro/export-bookmarks', requireMiniAppAuth, checkPro, async (req, res) => {
   try {
-    const { fid, format = 'json' } = req.query;
+    const { format = 'json' } = req.query;
+    const effectiveFid = req.userFid || req.authenticatedFid;
 
-    console.log(`[export] FID: ${fid}, req.isPro: ${req.isPro}, req.userFid: ${req.userFid}`);
+    console.log(`[export] FID: ${effectiveFid}, req.isPro: ${req.isPro}, req.userFid: ${req.userFid}`);
 
     // Check Pro status (middleware already did this, just verify)
     if (!req.isPro) {
-      console.log(`[export] FID ${fid} is NOT Pro, returning 403`);
+      console.log(`[export] FID ${effectiveFid} is NOT Pro, returning 403`);
       return res.status(403).json({ 
         error: 'Pro membership required',
         message: 'Export requires Pro membership. Mint a Pro NFT to unlock this feature.',
@@ -2376,7 +2611,7 @@ app.get('/api/pro/export-bookmarks', checkPro, async (req, res) => {
       });
     }
 
-    console.log(`[export] FID ${fid} IS Pro, proceeding with export`);
+    console.log(`[export] FID ${effectiveFid} IS Pro, proceeding with export`);
 
     const bookmarks = await sql`
       SELECT 
@@ -2387,7 +2622,7 @@ app.get('/api/pro/export-bookmarks', checkPro, async (req, res) => {
         saved_at,
         tags
       FROM bookmarks
-      WHERE user_fid = ${fid}
+      WHERE user_fid = ${effectiveFid}
       ORDER BY saved_at DESC
     `;
 
@@ -2401,19 +2636,19 @@ app.get('/api/pro/export-bookmarks', checkPro, async (req, res) => {
       ].join('\n');
 
       res.setHeader('Content-Type', 'text/csv');
-      res.setHeader('Content-Disposition', `attachment; filename="bookmarks-${fid}-${Date.now()}.csv"`);
+      res.setHeader('Content-Disposition', `attachment; filename="bookmarks-${effectiveFid}-${Date.now()}.csv"`);
       res.send(csv);
     } else {
       // JSON format - Force download
       const jsonData = JSON.stringify({
-        fid: parseInt(fid),
+        fid: parseInt(effectiveFid, 10),
         exportedAt: new Date().toISOString(),
         count: bookmarks.rows.length,
         bookmarks: bookmarks.rows
       }, null, 2);
 
       res.setHeader('Content-Type', 'application/json');
-      res.setHeader('Content-Disposition', `attachment; filename="bookmarks-${fid}-${Date.now()}.json"`);
+      res.setHeader('Content-Disposition', `attachment; filename="bookmarks-${effectiveFid}-${Date.now()}.json"`);
       res.send(jsonData);
     }
   } catch (error) {
@@ -2425,20 +2660,22 @@ app.get('/api/pro/export-bookmarks', checkPro, async (req, res) => {
 // ============================================
 // UPDATE BOOKMARK TAGS
 // ============================================
-app.patch('/api/bookmark/:bookmarkId/tags', async (req, res) => {
+app.patch('/api/bookmark/:bookmarkId/tags', requireMiniAppAuth, async (req, res) => {
   try {
     const { bookmarkId } = req.params;
     const { tags } = req.body;
+    const authenticatedFid = getAuthenticatedFid(req);
 
     if (!bookmarkId) return res.status(400).json({ error: 'Bookmark ID required' });
     if (!Array.isArray(tags)) return res.status(400).json({ error: 'tags must be an array' });
+    if (!authenticatedFid) return res.status(401).json({ error: 'Mini App authentication required' });
 
     const cleanTags = tags.map(t => t.trim().replace(/^#+/, '')).filter(Boolean);
 
     const result = await sql`
       UPDATE bookmarks
       SET tags = ${cleanTags}
-      WHERE id = ${bookmarkId}
+      WHERE id = ${bookmarkId} AND user_fid = ${authenticatedFid}
       RETURNING id, tags
     `;
 
@@ -2454,19 +2691,23 @@ app.patch('/api/bookmark/:bookmarkId/tags', async (req, res) => {
 // ============================================
 // DELETE BOOKMARK
 // ============================================
-app.delete('/api/delete-bookmark/:bookmarkId', async (req, res) => {
+app.delete('/api/delete-bookmark/:bookmarkId', requireMiniAppAuth, async (req, res) => {
   try {
     const { bookmarkId } = req.params;
-    const { fid } = req.query;
+    const authenticatedFid = getAuthenticatedFid(req);
 
     if (!bookmarkId) {
       return res.status(400).json({ error: 'Bookmark ID required' });
     }
 
+    if (!authenticatedFid) {
+      return res.status(401).json({ error: 'Mini App authentication required' });
+    }
+
     // Delete bookmark
     const result = await sql`
       DELETE FROM bookmarks
-      WHERE id = ${bookmarkId}
+      WHERE id = ${bookmarkId} AND user_fid = ${authenticatedFid}
       RETURNING id
     `;
 
@@ -2485,9 +2726,9 @@ app.delete('/api/delete-bookmark/:bookmarkId', async (req, res) => {
 /**
  * PRO: Get bookmark analytics/stats
  */
-app.get('/api/pro/analytics', requirePro, async (req, res) => {
+app.get('/api/pro/analytics', requireMiniAppAuth, requirePro, async (req, res) => {
   try {
-    const { fid } = req.query;
+    const fid = req.userFid || req.authenticatedFid;
 
     // Get various stats
     const [totalBookmarks, recentBookmarks, topAuthors, topTags] = await Promise.all([

@@ -377,6 +377,7 @@
 
   <script type="module">
     import { sdk } from 'https://esm.sh/@farcaster/miniapp-sdk';
+    import { miniAppAuthFetch } from '/miniapp-auth.js';
 
     let context = null;
     let contractAddress = '0x08944d1bdA93dA6157784ca40A7F45DAe832Dc5b';
@@ -513,7 +514,7 @@
         showStatus('✅ Transaction confirmed! Verifying...', 'success');
 
         // Verify on backend
-        const verifyRes = await fetch('/api/nft/verify-mint', {
+        const verifyRes = await miniAppAuthFetch('/api/nft/verify-mint', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

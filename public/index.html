@@ -6,11 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Bookmark - Farcaster Library</title>
 
-    <!-- CSP to allow WalletConnect and Farcaster -->
-        <!-- CSP to allow WalletConnect and Farcaster -->
-    <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self' https://farmark.vercel.app; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://esm.sh; connect-src 'self' https://farmark.vercel.app https://hub.pinata.cloud https://api.neynar.com https://warpcast.com https://client.warpcast.com https://relay.walletconnect.com https://api.walletconnect.com https://explorer-api.walletconnect.com wss://relay.walletconnect.com https://farcaster.xyz https://client.farcaster.xyz https://wrpcd.net https://*.wrpcd.net https://esm.sh https://*.esm.sh; img-src 'self' data: https://* http://*; style-src 'self' 'unsafe-inline'; font-src 'self';">
-
     <!-- Farcaster Frame v2 (Mini App) Meta Tags -->
     <meta property="og:title" content="Bookmark - Farcaster Library">
     <meta property="og:description" content="Save casts, get AI summaries, and organize your Farcaster journey.">
@@ -1184,6 +1179,7 @@
 
     <script type="module">
         import { sdk } from 'https://esm.sh/@farcaster/miniapp-sdk'
+        import { miniAppAuthFetch } from '/miniapp-auth.js'
 
         // DOM Elements
         const loadingOverlay = document.getElementById('loading-overlay');
@@ -1284,7 +1280,7 @@
 
         async function syncMentionSaves(fid) {
             try {
-                const response = await fetch(`/api/mentions/process?userFid=${fid}`);
+                const response = await miniAppAuthFetch(`/api/mentions/process?userFid=${fid}`);
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}`);
                 }
@@ -1326,7 +1322,7 @@
                     await syncMentionSaves(fid);
 
                     try {
-                        const response = await fetch(`/api/get-bookmarks?fid=${fid}`);
+                        const response = await miniAppAuthFetch(`/api/get-bookmarks?fid=${fid}`);
                         const data = await response.json();
                         
                         if (data.bookmarks) {
