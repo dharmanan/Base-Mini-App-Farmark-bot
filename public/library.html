@@ -409,6 +409,53 @@
             font-size: 12px;
         }
 
+        .tag-editor {
+            margin-top: 8px;
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .tag-editor.open { display: flex; }
+        .tag-editor-row {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        .tag-input {
+            flex: 1;
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 8px;
+            padding: 6px 10px;
+            color: #fff;
+            font-size: 13px;
+            outline: none;
+        }
+        .tag-input::placeholder { color: rgba(255,255,255,0.35); }
+        .tag-save-btn {
+            padding: 6px 14px;
+            background: linear-gradient(135deg, #855DCD, #6442a3);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .tag-cancel-btn {
+            padding: 6px 10px;
+            background: rgba(255,255,255,0.07);
+            color: rgba(255,255,255,0.6);
+            border: none;
+            border-radius: 8px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .tag-hint {
+            font-size: 11px;
+            color: rgba(255,255,255,0.38);
+        }
+
         .ai-summary {
             margin-top: 12px;
             padding: 12px;
@@ -1203,6 +1250,9 @@
                             <button class="action-btn" onclick="translateToTurkish('${bookmark.hash}', ${bookmark.id})" id="translate-btn-${bookmark.id}">
                                 🇹🇷 Türkçeye Çevir
                             </button>
+                            <button class="action-btn" onclick="openTagEditor(${bookmark.id})" id="tag-btn-${bookmark.id}">
+                                🏷️ Add Tags
+                            </button>
                             <button class="action-btn delete-btn" onclick="deleteBookmark('${bookmark.id}')">
                                 🗑️ Delete
                             </button>
@@ -1236,6 +1286,14 @@
                         <div class="bookmark-text" id="text-${bookmark.id}">${truncatedText}</div>
                         ${isLongText ? `<button class="read-more-btn" onclick="toggleFullText('${bookmark.id}', ${JSON.stringify(bookmark.text).replace(/"/g, '&quot;')})">Read more →</button>` : ''}
                         ${tagsHTML}
+                        <div class="tag-editor" id="tag-editor-${bookmark.id}">
+                            <div class="tag-editor-row">
+                                <input class="tag-input" id="tag-input-${bookmark.id}" placeholder="art, coding, defi …" />
+                                <button class="tag-save-btn" onclick="saveTagsFromEditor(${bookmark.id})">Save</button>
+                                <button class="tag-cancel-btn" onclick="closeTagEditor(${bookmark.id})">✕</button>
+                            </div>
+                            <span class="tag-hint">Separate tags with commas or spaces</span>
+                        </div>
                         ${aiSummaryHTML}
                         ${actionsHTML}
                     </div>
@@ -1270,6 +1328,56 @@
                 const MAX_TEXT_LENGTH = 200;
                 textEl.textContent = fullText.substring(0, MAX_TEXT_LENGTH) + '...';
                 btnEl.textContent = 'Read more →';
+            }
+        };
+
+        // Tag editor
+        window.openTagEditor = function(bookmarkId) {
+            const editor = document.getElementById(`tag-editor-${bookmarkId}`);
+            if (!editor) return;
+            editor.classList.add('open');
+            // Pre-fill with existing tags
+            const bm = allBookmarks.find(b => b.id == bookmarkId);
+            const input = document.getElementById(`tag-input-${bookmarkId}`);
+            if (bm && bm.tags && bm.tags.length > 0 && input) {
+                input.value = bm.tags.join(', ');
+            }
+            if (input) input.focus();
+        };
+
+        window.closeTagEditor = function(bookmarkId) {
+            const editor = document.getElementById(`tag-editor-${bookmarkId}`);
+            if (editor) editor.classList.remove('open');
+        };
+
+        window.saveTagsFromEditor = async function(bookmarkId) {
+            const input = document.getElementById(`tag-input-${bookmarkId}`);
+            if (!input) return;
+            const raw = input.value;
+            const tags = raw.split(/[\s,]+/).map(t => t.trim().replace(/^#+/, '')).filter(Boolean);
+
+            const saveBtn = document.querySelector(`#tag-editor-${bookmarkId} .tag-save-btn`);
+            const origText = saveBtn ? saveBtn.textContent : 'Save';
+            if (saveBtn) saveBtn.textContent = '…';
+
+            try {
+                const res = await fetch(`/api/bookmark/${bookmarkId}/tags`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ tags })
+                });
+                if (!res.ok) throw new Error((await res.json()).error || res.status);
+                const data = await res.json();
+
+                // Update in-memory bookmark
+                const bm = allBookmarks.find(b => b.id == bookmarkId);
+                if (bm) bm.tags = data.tags;
+
+                closeTagEditor(bookmarkId);
+                renderBookmarks();
+            } catch (err) {
+                if (saveBtn) saveBtn.textContent = origText;
+                alert('Failed to save tags: ' + err.message);
             }
         };
 

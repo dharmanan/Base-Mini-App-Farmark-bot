@@ -2360,6 +2360,35 @@ app.get('/api/pro/export-bookmarks', checkPro, async (req, res) => {
 });
 
 // ============================================
+// UPDATE BOOKMARK TAGS
+// ============================================
+app.patch('/api/bookmark/:bookmarkId/tags', async (req, res) => {
+  try {
+    const { bookmarkId } = req.params;
+    const { tags } = req.body;
+
+    if (!bookmarkId) return res.status(400).json({ error: 'Bookmark ID required' });
+    if (!Array.isArray(tags)) return res.status(400).json({ error: 'tags must be an array' });
+
+    const cleanTags = tags.map(t => t.trim().replace(/^#+/, '')).filter(Boolean);
+
+    const result = await sql`
+      UPDATE bookmarks
+      SET tags = ${cleanTags}
+      WHERE id = ${bookmarkId}
+      RETURNING id, tags
+    `;
+
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Bookmark not found' });
+
+    res.json({ success: true, tags: result.rows[0].tags });
+  } catch (error) {
+    console.error('[update-tags] Error:', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================
 // DELETE BOOKMARK
 // ============================================
 app.delete('/api/delete-bookmark/:bookmarkId', async (req, res) => {
