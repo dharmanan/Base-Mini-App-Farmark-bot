@@ -1,7 +1,10 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const OpenAI = require('openai');
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+const genAI = process.env.GEMINI_API_KEY
+  ? new GoogleGenerativeAI(process.env.GEMINI_API_KEY)
+  : null;
+const GROQ_MODEL = 'llama-3.1-8b-instant';
 
 // Groq client (fast and free - 14,400 requests/day)
 const groq = new OpenAI({
@@ -25,7 +28,7 @@ async function generateSummary(texts, retries = 3) {
       const prompt = `Combine the following casts into a concise summary (Max 280 characters):\n\n${texts.join('\n---\n')}\n\nSummary:`;
       
       const completion = await groq.chat.completions.create({
-        model: 'llama-3.3-70b-versatile',
+        model: GROQ_MODEL,
         messages: [{ role: 'user', content: prompt }],
         max_tokens: 100,
         temperature: 0.7
@@ -64,6 +67,11 @@ async function generateSummary(texts, retries = 3) {
   }
   
   // Fallback to Gemini
+  if (!genAI) {
+    console.warn('Gemini API key not configured, skipping Gemini fallback');
+    return null;
+  }
+
   for (let attempt = 0; attempt < retries; attempt++) {
     try {
       // Try gemini-1.5-flash-8b (fastest and most quota-friendly)
@@ -131,7 +139,7 @@ async function translateToTurkish(text) {
       const prompt = `Translate the following English text to Turkish. Keep the translation natural and fluent:\n\n${text}\n\nTurkish translation:`;
       
       const completion = await groq.chat.completions.create({
-        model: 'llama-3.3-70b-versatile',
+        model: GROQ_MODEL,
         messages: [{ role: 'user', content: prompt }],
         max_tokens: 500,
         temperature: 0.3
@@ -170,6 +178,11 @@ async function translateToTurkish(text) {
   }
 
   // Fallback to Gemini
+  if (!genAI) {
+    console.warn('Gemini API key not configured, returning original text');
+    return text;
+  }
+
   try {
     const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash-8b' });
     

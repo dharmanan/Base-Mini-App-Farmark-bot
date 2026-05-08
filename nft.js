@@ -5,14 +5,224 @@ const { PRO_NFT_ABI } = require('./nft-abi');
 const CONTRACT_ADDRESS = process.env.PRO_NFT_CONTRACT_ADDRESS;
 // Default to Base Mainnet for production
 const RPC_URL = process.env.BASE_MAINNET_RPC_URL || 'https://mainnet.base.org';
+const BASE_NETWORK = { chainId: 8453, name: 'base' };
+const RPC_URLS = [...new Set([
+  RPC_URL,
+  'https://base-rpc.publicnode.com',
+  'https://base.meowrpc.com',
+  'https://1rpc.io/base'
+].filter(Boolean))];
 
 // Only initialize if contract address is set
 let provider = null;
 let nftContract = null;
+let rpcClients = [];
+let latestTokenIdCache = null;
+let latestTokenIdCacheAt = 0;
+
+const TOKEN_ID_CACHE_TTL_MS = 5 * 60 * 1000;
 
 if (CONTRACT_ADDRESS) {
-  provider = new ethers.JsonRpcProvider(RPC_URL);
-  nftContract = new ethers.Contract(CONTRACT_ADDRESS, PRO_NFT_ABI, provider);
+  rpcClients = RPC_URLS.map((url) => {
+    const rpcProvider = new ethers.JsonRpcProvider(url, BASE_NETWORK, { staticNetwork: true });
+
+    return {
+      url,
+      provider: rpcProvider,
+      contract: new ethers.Contract(CONTRACT_ADDRESS, PRO_NFT_ABI, rpcProvider)
+    };
+  });
+
+  provider = rpcClients[0].provider;
+  nftContract = rpcClients[0].contract;
+}
+
+function isMissingTokenError(error) {
+  if (!error) {
+    return false;
+  }
+
+  const message = [
+    error.shortMessage,
+    error.reason,
+    error.info?.error?.message,
+    error.message
+  ].filter(Boolean).join(' ');
+
+  return error.code === 'CALL_EXCEPTION' && (
+    message.includes('missing revert data') ||
+    message.includes('execution reverted') ||
+    message.includes('ERC721NonexistentToken') ||
+    message.includes('invalid token ID')
+  );
+}
+
+function isRetryableRpcError(error) {
+  if (!error) {
+    return false;
+  }
+
+  const message = [
+    error.shortMessage,
+    error.reason,
+    error.info?.responseBody,
+    error.info?.error?.message,
+    error.message
+  ].filter(Boolean).join(' ');
+
+  return error.code === 'NETWORK_ERROR' ||
+    error.code === 'SERVER_ERROR' ||
+    error.code === 'TIMEOUT' ||
+    message.includes('504') ||
+    message.includes('Gateway Timeout') ||
+    message.includes('over rate limit') ||
+    message.includes('could not coalesce error');
+}
+
+async function withProviderFallback(operation) {
+  let lastError = null;
+
+  for (const client of rpcClients) {
+    try {
+      return await operation(client.provider, client.contract, client.url);
+    } catch (error) {
+      lastError = error;
+
+      if (!isRetryableRpcError(error)) {
+        throw error;
+      }
+
+      console.warn(`RPC read failed on ${client.url}: ${error.shortMessage || error.message}`);
+    }
+  }
+
+  throw lastError;
+}
+
+function setLatestTokenIdCache(tokenId) {
+  latestTokenIdCache = tokenId;
+  latestTokenIdCacheAt = Date.now();
+}
+
+async function tokenExists(tokenId) {
+  try {
+    await withProviderFallback((activeProvider, activeContract) => {
+      return activeContract.ownerOf(tokenId);
+    });
+
+    return true;
+  } catch (error) {
+    if (isMissingTokenError(error)) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+async function getLatestMintedTokenId() {
+  if (!nftContract) {
+    console.warn('NFT contract not initialized');
+    return null;
+  }
+
+  if (latestTokenIdCacheAt && (Date.now() - latestTokenIdCacheAt) < TOKEN_ID_CACHE_TTL_MS) {
+    return latestTokenIdCache;
+  }
+
+  const hasAnyTokens = await tokenExists(0n);
+
+  if (!hasAnyTokens) {
+    setLatestTokenIdCache(null);
+    return null;
+  }
+
+  let low = 0n;
+  let high = 1n;
+
+  while (await tokenExists(high)) {
+    low = high;
+    high *= 2n;
+  }
+
+  while (low + 1n < high) {
+    const mid = (low + high) / 2n;
+
+    if (await tokenExists(mid)) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+
+  setLatestTokenIdCache(low);
+  return low;
+}
+
+async function findTokenByFid(fid) {
+  const fidNumber = Number(fid);
+
+  if (!Number.isInteger(fidNumber) || fidNumber < 0) {
+    return null;
+  }
+
+  const latestTokenId = await getLatestMintedTokenId();
+
+  if (latestTokenId === null) {
+    return null;
+  }
+
+  const targetFid = BigInt(fidNumber);
+
+  for (let tokenId = latestTokenId; tokenId >= 0n; tokenId -= 1n) {
+    const tokenFid = await withProviderFallback((activeProvider, activeContract) => {
+      return activeContract.tokenToFid(tokenId);
+    });
+
+    if (tokenFid === targetFid) {
+      const owner = await withProviderFallback((activeProvider, activeContract) => {
+        return activeContract.ownerOf(tokenId);
+      });
+
+      return {
+        tokenId: Number(tokenId),
+        fid: fidNumber,
+        owner
+      };
+    }
+  }
+
+  return null;
+}
+
+async function findTokenByWallet(walletAddress) {
+  const latestTokenId = await getLatestMintedTokenId();
+
+  if (latestTokenId === null) {
+    return null;
+  }
+
+  const normalizedAddress = walletAddress.toLowerCase();
+
+  for (let tokenId = latestTokenId; tokenId >= 0n; tokenId -= 1n) {
+    const owner = await withProviderFallback((activeProvider, activeContract) => {
+      return activeContract.ownerOf(tokenId);
+    });
+
+    if (owner.toLowerCase() === normalizedAddress) {
+      const fid = await withProviderFallback((activeProvider, activeContract) => {
+        return activeContract.tokenToFid(tokenId);
+      });
+
+      return {
+        tokenId: Number(tokenId),
+        fid: Number(fid),
+        owner
+      };
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -25,8 +235,12 @@ async function hasProNFT(walletAddress) {
     console.warn('NFT contract not initialized');
     return false;
   }
+
   try {
-    const balance = await nftContract.balanceOf(walletAddress);
+    const balance = await withProviderFallback((activeProvider, activeContract) => {
+      return activeContract.balanceOf(walletAddress);
+    });
+
     return balance > 0n;
   } catch (error) {
     console.error('Error checking NFT ownership:', error);
@@ -44,20 +258,18 @@ async function getFidFromWallet(walletAddress) {
     console.warn('NFT contract not initialized');
     return null;
   }
+
   try {
-    const balance = await nftContract.balanceOf(walletAddress);
-    if (balance === 0n) return null;
-    
-    // Get the first token owned by this address
-    // Note: This is simplified - in production you'd need to iterate or use tokenOfOwnerByIndex
-    // For now, we'll check recent mint events
-    const filter = nftContract.filters.ProAccessMinted(walletAddress);
-    const events = await nftContract.queryFilter(filter, -10000); // Last ~10k blocks
-    
-    if (events.length === 0) return null;
-    
-    const latestEvent = events[events.length - 1];
-    return Number(latestEvent.args.fid);
+    const balance = await withProviderFallback((activeProvider, activeContract) => {
+      return activeContract.balanceOf(walletAddress);
+    });
+
+    if (balance === 0n) {
+      return null;
+    }
+
+    const token = await findTokenByWallet(walletAddress);
+    return token ? token.fid : null;
   } catch (error) {
     console.error('Error getting FID from wallet:', error);
     return null;
@@ -71,14 +283,18 @@ async function getFidFromWallet(walletAddress) {
 async function getMintPrice() {
   if (!nftContract) {
     console.warn('NFT contract not initialized');
-    return '0.0001'; // Default fallback
+    return '0.0001';
   }
+
   try {
-    const price = await nftContract.mintPrice();
+    const price = await withProviderFallback((activeProvider, activeContract) => {
+      return activeContract.mintPrice();
+    });
+
     return ethers.formatEther(price);
   } catch (error) {
     console.error('Error getting mint price:', error);
-    return '0.0001'; // Default fallback
+    return '0.0001';
   }
 }
 
@@ -92,34 +308,32 @@ async function verifyMintTransaction(txHash) {
     console.warn('Provider not initialized');
     return { success: false };
   }
+
   try {
-    const receipt = await provider.getTransactionReceipt(txHash);
-    
+    const receipt = await withProviderFallback((activeProvider) => {
+      return activeProvider.getTransactionReceipt(txHash);
+    });
+
     if (!receipt || receipt.status !== 1) {
       return { success: false };
     }
-    
-    // Parse the ProAccessMinted event from logs
+
     const iface = new ethers.Interface(PRO_NFT_ABI);
     const mintEvent = receipt.logs
-      .map(log => {
+      .map((log) => {
         try {
           return iface.parseLog(log);
         } catch {
           return null;
         }
       })
-      .find(event => event && event.name === 'ProAccessMinted');
-    
+      .find((event) => event && event.name === 'ProAccessMinted');
+
     if (!mintEvent) {
-      // Fallback: If we can't parse the event (maybe different ABI or proxy), 
-      // but the transaction was successful and to our contract, we might assume success 
-      // IF we can verify the user's balance increased.
-      // But for now, let's just return false to be safe.
       console.warn('Transaction successful but ProAccessMinted event not found');
       return { success: false };
     }
-    
+
     return {
       success: true,
       fid: Number(mintEvent.args.fid),
@@ -133,7 +347,7 @@ async function verifyMintTransaction(txHash) {
 }
 
 /**
- * Check if a specific FID has minted a Pro NFT by querying logs
+ * Check if a specific FID has minted a Pro NFT by reading contract state
  * @param {number} fid - The Farcaster ID
  * @returns {Promise<{isPro: boolean, tokenId?: number, txHash?: string, minter?: string}>}
  */
@@ -142,27 +356,20 @@ async function checkProStatusOnChain(fid) {
     console.warn('NFT contract not initialized');
     return { isPro: false };
   }
+
   try {
-    // Filter for ProAccessMinted(null, fid)
-    // fid is the 2nd indexed argument
-    const filter = nftContract.filters.ProAccessMinted(null, fid);
-    
-    // Query all logs. If this fails due to RPC limits, we might need to paginate or limit range.
-    // For now, assuming the contract is relatively new and low volume, this should work.
-    const events = await nftContract.queryFilter(filter);
-    
-    if (events.length === 0) {
+    const token = await findTokenByFid(fid);
+
+    if (!token) {
       return { isPro: false };
     }
-    
-    // Found at least one mint event
-    const latestEvent = events[events.length - 1];
-    
+
     return {
       isPro: true,
-      tokenId: Number(latestEvent.args.tokenId),
-      txHash: latestEvent.transactionHash,
-      minter: latestEvent.args.minter
+      tokenId: token.tokenId,
+      txHash: null,
+      minter: token.owner,
+      source: 'tokenToFid'
     };
   } catch (error) {
     console.error(`Error checking on-chain status for FID ${fid}:`, error);

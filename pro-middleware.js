@@ -1,4 +1,4 @@
-const { sql } = require('@vercel/postgres');
+const { sql } = require('./postgres');
 
 /**
  * Middleware to check if user has Pro access

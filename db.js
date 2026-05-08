@@ -1,4 +1,4 @@
-const { sql } = require('@vercel/postgres');
+const { sql } = require('./postgres');
 
 // Initialize database tables
 async function initializeDatabase() {
@@ -59,6 +59,17 @@ async function initializeDatabase() {
         mint_tx_hash TEXT NOT NULL,
         wallet_address TEXT NOT NULL,
         created_at TIMESTAMPTZ DEFAULT now()
+      );
+    `;
+
+    // processed_mentions table for no-webhook mention polling
+    await sql`
+      CREATE TABLE IF NOT EXISTS processed_mentions (
+        mention_hash TEXT PRIMARY KEY,
+        mention_author_fid BIGINT NOT NULL,
+        user_fid BIGINT NOT NULL REFERENCES users(fid) ON DELETE CASCADE,
+        parent_cast_hash TEXT,
+        processed_at TIMESTAMPTZ DEFAULT now()
       );
     `;
 

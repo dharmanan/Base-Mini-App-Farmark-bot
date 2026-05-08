@@ -1122,6 +1122,22 @@
             return 'Good Evening';
         }
 
+        function getAvatarUrl(user) {
+            if (!user) {
+                return null;
+            }
+
+            return user.pfpUrl || user.pfp_url || user.pfp?.url || null;
+        }
+
+        function getAvatarProxyUrl(avatarUrl) {
+            return avatarUrl ? `/api/user-avatar?url=${encodeURIComponent(avatarUrl)}` : '/icon.svg';
+        }
+
+        userAvatar.addEventListener('error', () => {
+            userAvatar.src = '/icon.svg';
+        });
+
         window.shareApp = function() {
             const text = "Your Farcaster ecosystem in one Frame. Check your Neynar Score, save casts, and get AI summaries instantly with Farmark. ⚡️";
             const embedUrl = "https://farmark.vercel.app";
@@ -1131,6 +1147,20 @@
                 sdk.actions.openUrl(url);
             } else {
                 window.open(url, '_blank');
+            }
+        }
+
+        async function syncMentionSaves(fid) {
+            try {
+                const response = await fetch(`/api/mentions/process?userFid=${fid}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                return await response.json();
+            } catch (error) {
+                console.warn('Mention sync failed:', error.message);
+                return null;
             }
         }
 
@@ -1149,9 +1179,10 @@
                     fid = context.user.fid;
                     
                     // Update User Info
-                    userName.textContent = `@${context.user.username || context.user.displayName || fid}`;
-                    if (context.user.pfpUrl) {
-                        userAvatar.src = context.user.pfpUrl;
+                    userName.textContent = `@${context.user.username || context.user.displayName || context.user.display_name || fid}`;
+                    const contextAvatarUrl = getAvatarUrl(context.user);
+                    if (contextAvatarUrl) {
+                        userAvatar.src = getAvatarProxyUrl(contextAvatarUrl);
                     }
                 } else {
                     // Fallback for testing outside Farcaster
@@ -1160,6 +1191,8 @@
 
                 // 3. Fetch Stats (Bookmark Count)
                 if (fid) {
+                    await syncMentionSaves(fid);
+
                     try {
                         const response = await fetch(`/api/get-bookmarks?fid=${fid}`);
                         const data = await response.json();
@@ -1179,6 +1212,15 @@
                     try {
                         const userRes = await fetch(`/api/user-info/${fid}`);
                         const userData = await userRes.json();
+
+                        if (userData.username) {
+                            userName.textContent = `@${userData.username}`;
+                        }
+
+                        const profileAvatarUrl = getAvatarUrl(userData);
+                        if (profileAvatarUrl) {
+                            userAvatar.src = getAvatarProxyUrl(profileAvatarUrl);
+                        }
                         
                         // Show Neynar Score (Format: 0.99 -> 99%)
                         if (userData.score !== undefined) {

@@ -1018,6 +1018,14 @@
                     }
                 }
 
+                if (userFid) {
+                    try {
+                        await fetch(`/api/mentions/process?userFid=${userFid}`);
+                    } catch (syncError) {
+                        console.warn('Mention sync failed:', syncError.message);
+                    }
+                }
+
                 // Load bookmarks
                 await loadBookmarks();
 

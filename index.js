@@ -2,9 +2,11 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const axios = require('axios');
+const fs = require('fs');
 const path = require('path');
-const { sql } = require('@vercel/postgres');
+const { sql } = require('./postgres');
 const { initializeDatabase } = require('./db');
+const { getCastsMentioningFid, getCastById: getHubCastById, getUsernameByFid } = require('./hub');
 const { getUser, getCast, fetchBulkCasts, sendDirectMessage, publishCast } = require('./neynar');
 const { generateSummary, translateToTurkish } = require('./ai');
 const summaryCache = require('./cache');
@@ -45,29 +47,204 @@ app.use(express.static(path.join(__dirname, 'dist')));
 
 const PORT = process.env.PORT || 3000;
 
-// Force serve farcaster.json to ensure latest version
-app.get('/.well-known/farcaster.json', (req, res) => {
-  res.json({
-    "accountAssociation": {
-      "header": "eyJmaWQiOjQ1NTQ3MCwidHlwZSI6ImF1dGgiLCJrZXkiOiIweEE5NzgyOWE1N0Q3MTBlQzMyNkVlMTBkOEEwMUIzOGJmODJiNDYxMzEifQ",
-      "payload": "eyJkb21haW4iOiJmYXJtYXJrLnZlcmNlbC5hcHAifQ",
-      "signature": "MlAs+t8aLgyFVgijcdg68Cwq6Yh+dEIpW0/O2dqwLQBqUTxXXJ/mEPvgDzH29cB7qaViGe91zTB+FR8oc+RZ+hw="
-    },
-    "miniapp": {
-      "version": "1",
-      "name": "Farmark",
-      "iconUrl": "https://farmark.vercel.app/icon.png",
-      "homeUrl": "https://farmark.vercel.app",
-      "imageUrl": "https://farmark.vercel.app/og-image.png",
-      "buttonTitle": "Open Library",
-      "splashImageUrl": "https://farmark.vercel.app/icon.png",
-      "splashBackgroundColor": "#855DCD",
-      "webhookUrl": "https://farmark.vercel.app/api/webhook"
-    },
-    "baseBuilder": {
-      "ownerAddress": "0x7d047af242E722a6b7C32Bc692c52c1d88C9E30e"
-    }
+function decodeBase64UrlJson(value) {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padding = '='.repeat((4 - (normalized.length % 4)) % 4);
+  return JSON.parse(Buffer.from(`${normalized}${padding}`, 'base64').toString('utf8'));
+}
+
+function getAppFid() {
+  const envFid = Number.parseInt(process.env.FARCASTER_APP_FID || '', 10);
+
+  if (Number.isInteger(envFid) && envFid > 0) {
+    return envFid;
+  }
+
+  try {
+    const manifestPath = path.join(__dirname, 'public', 'farcaster.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const decodedHeader = decodeBase64UrlJson(manifest.accountAssociation.header);
+    const manifestFid = Number.parseInt(decodedHeader.fid, 10);
+    return Number.isInteger(manifestFid) && manifestFid > 0 ? manifestFid : null;
+  } catch (error) {
+    console.warn('Could not resolve app FID from Farcaster manifest:', error.message);
+    return null;
+  }
+}
+
+const APP_FID = getAppFid();
+const MENTION_TARGET_FID = Number.parseInt(process.env.SAVE_MENTION_TARGET_FID || '', 10) || APP_FID;
+
+function extractHashtags(text = '') {
+  return text.match(/#\w+/g) || [];
+}
+
+async function ensureUserExists(userFid) {
+  await sql`
+    INSERT INTO users (fid, created_at)
+    VALUES (${userFid}, NOW())
+    ON CONFLICT (fid) DO NOTHING
+  `;
+}
+
+async function saveBookmarkForUser({ userFid, castHash, castText, authorFid, authorUsername, tags }) {
+  await ensureUserExists(userFid);
+
+  const result = await sql`
+    INSERT INTO bookmarks (user_fid, cast_hash, cast_text, author_fid, author_username, tags, saved_at)
+    VALUES (
+      ${userFid},
+      ${castHash},
+      ${castText || 'Cast'},
+      ${authorFid || 0},
+      ${authorUsername || 'unknown'},
+      ${tags || []},
+      NOW()
+    )
+    ON CONFLICT (user_fid, cast_hash)
+    DO UPDATE SET saved_at = NOW()
+    RETURNING *
+  `;
+
+  summaryCache.invalidate(userFid);
+  return result.rows[0] || null;
+}
+
+async function isMentionProcessed(mentionHash) {
+  const result = await sql`
+    SELECT 1
+    FROM processed_mentions
+    WHERE mention_hash = ${mentionHash}
+    LIMIT 1
+  `;
+
+  return result.rows.length > 0;
+}
+
+async function recordProcessedMention({ mentionHash, mentionAuthorFid, userFid, parentCastHash }) {
+  await sql`
+    INSERT INTO processed_mentions (mention_hash, mention_author_fid, user_fid, parent_cast_hash, processed_at)
+    VALUES (${mentionHash}, ${mentionAuthorFid}, ${userFid}, ${parentCastHash}, NOW())
+    ON CONFLICT (mention_hash) DO NOTHING
+  `;
+}
+
+async function processMentionSave(mentionMessage) {
+  const mention = mentionMessage?.data?.castAddBody ? {
+    hash: mentionMessage.hash,
+    fid: mentionMessage.data.fid,
+    text: mentionMessage.data.castAddBody.text || '',
+    parentCastId: mentionMessage.data.castAddBody.parentCastId || null
+  } : null;
+
+  if (!mention) {
+    return { status: 'skipped', reason: 'invalid-message' };
+  }
+
+  if (!/\bsave\b/i.test(mention.text)) {
+    return { status: 'skipped', reason: 'no-save-command' };
+  }
+
+  if (!mention.parentCastId?.fid || !mention.parentCastId?.hash) {
+    return { status: 'skipped', reason: 'no-parent-cast' };
+  }
+
+  if (await isMentionProcessed(mention.hash)) {
+    return { status: 'skipped', reason: 'already-processed' };
+  }
+
+  const parentCast = await getHubCastById(mention.parentCastId.fid, mention.parentCastId.hash);
+
+  if (!parentCast) {
+    return { status: 'skipped', reason: 'parent-not-found' };
+  }
+
+  const parentUsername = await getUsernameByFid(parentCast.fid);
+  const bookmark = await saveBookmarkForUser({
+    userFid: mention.fid,
+    castHash: parentCast.hash,
+    castText: parentCast.text,
+    authorFid: parentCast.fid,
+    authorUsername: parentUsername || 'unknown',
+    tags: extractHashtags(parentCast.text)
   });
+
+  await recordProcessedMention({
+    mentionHash: mention.hash,
+    mentionAuthorFid: mention.fid,
+    userFid: mention.fid,
+    parentCastHash: parentCast.hash
+  });
+
+  return {
+    status: 'saved',
+    bookmark,
+    mentionHash: mention.hash,
+    parentCastHash: parentCast.hash,
+    userFid: mention.fid
+  };
+}
+
+async function processMentionSaves({ userFid = null, pageSize = 50, maxPages = 2 } = {}) {
+  if (!MENTION_TARGET_FID) {
+    throw new Error('Mention target FID could not be resolved from SAVE_MENTION_TARGET_FID or the Farcaster manifest');
+  }
+
+  let pageToken = null;
+  let scanned = 0;
+  let saved = 0;
+  let skipped = 0;
+  const failures = [];
+
+  for (let page = 0; page < maxPages; page += 1) {
+    const { messages, nextPageToken } = await getCastsMentioningFid(MENTION_TARGET_FID, { pageSize, pageToken });
+
+    if (!messages.length) {
+      break;
+    }
+
+    for (const message of messages) {
+      scanned += 1;
+
+      if (userFid && message?.data?.fid !== userFid) {
+        skipped += 1;
+        continue;
+      }
+
+      try {
+        const result = await processMentionSave(message);
+        if (result.status === 'saved') {
+          saved += 1;
+        } else {
+          skipped += 1;
+        }
+      } catch (error) {
+        failures.push({
+          mentionHash: message.hash,
+          error: error.message
+        });
+      }
+    }
+
+    if (!nextPageToken) {
+      break;
+    }
+
+    pageToken = nextPageToken;
+  }
+
+  return {
+    targetFid: MENTION_TARGET_FID,
+    userFid,
+    scanned,
+    saved,
+    skipped,
+    failures
+  };
+}
+
+app.get('/.well-known/farcaster.json', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'farcaster.json'));
 });
 
 // ============================================
@@ -349,25 +526,21 @@ app.get('/api/frame-error', (req, res) => {
 
 // Fallback to other versions
 app.get('/pro-wagmi', (req, res) => {
-  res.sendFile(path.join(__dirname, 'dist', 'public', 'pro-wagmi.html'));
+  res.sendFile(path.join(__dirname, 'public', 'pro-wagmi.html'));
 });
 
 app.get('/pro-react', (req, res) => {
-  res.sendFile(path.join(__dirname, 'dist', 'public', 'pro-react.html'));
+  res.redirect('/pro');
 });
 
 app.get('/pro-old', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'pro.html'));
+  res.redirect('/pro');
 });
 
 // ============================================
 // FARCASTER MANIFEST
 // ============================================
 app.get('/farcaster.json', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'farcaster.json'));
-});
-
-app.get('/.well-known/farcaster.json', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'farcaster.json'));
 });
 
@@ -398,6 +571,8 @@ app.get('/api', (req, res) => {
       webhooks: 'POST /api/webhooks/mentions',
       bookmarks: 'GET /api/get-bookmarks',
       addBookmark: 'POST /api/add-bookmark',
+      mentions: 'GET /api/mentions/process?userFid=:fid',
+      processMentions: 'GET /api/cron/process-mentions',
       summaries: 'POST /api/pro-command',
       analytics: 'GET /api/analytics',
       cache: {
@@ -451,36 +626,14 @@ app.post('/api/webhooks/mentions', async (req, res) => {
       return res.status(404).json({ error: 'Parent cast not found' });
     }
 
-    // Extract hashtags from parent cast
-    const tags = parentCast.text.match(/#\w+/g) || [];
-
-    // Ensure user exists
-    await sql`
-      INSERT INTO users (fid, created_at)
-      VALUES (${userFid}, NOW())
-      ON CONFLICT (fid) DO NOTHING
-    `;
-
-    // Save the parent cast to bookmarks
-    await sql`
-      INSERT INTO bookmarks (user_fid, cast_hash, cast_text, author_fid, author_username, tags, saved_at)
-      VALUES (
-        ${userFid},
-        ${parentCastHash},
-        ${parentCast.text},
-        ${parentCast.author.fid},
-        ${parentCast.author.username},
-        ${tags},
-        NOW()
-      )
-      ON CONFLICT (user_fid, cast_hash) 
-      DO UPDATE SET saved_at = NOW()
-    `;
-
-    // console.log(`✅ Cast ${parentCastHash} saved for user ${userFid}`);
-
-    // Invalidate cache
-    summaryCache.invalidate(userFid);
+    await saveBookmarkForUser({
+      userFid,
+      castHash: parentCastHash,
+      castText: parentCast.text,
+      authorFid: parentCast.author?.fid || 0,
+      authorUsername: parentCast.author?.username || 'unknown',
+      tags: extractHashtags(parentCast.text)
+    });
 
     res.json({
       success: true,
@@ -496,7 +649,7 @@ app.post('/api/webhooks/mentions', async (req, res) => {
 // ============================================
 // 2. /api/cron/send-summaries
 // ============================================
-app.post('/api/cron/send-summaries', async (req, res) => {
+app.all('/api/cron/send-summaries', async (req, res) => {
   try {
     // Get unsent notifications
     const result = await sql`
@@ -529,6 +682,37 @@ app.post('/api/cron/send-summaries', async (req, res) => {
     res.json({ success: true, sent: notifications.length });
   } catch (error) {
     console.error('Cron error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.all('/api/cron/process-mentions', async (req, res) => {
+  try {
+    const result = await processMentionSaves();
+    res.json({ success: true, ...result });
+  } catch (error) {
+    console.error('Mention processing error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/mentions/process', async (req, res) => {
+  try {
+    const userFid = Number.parseInt(req.query.userFid, 10);
+
+    if (!Number.isInteger(userFid) || userFid <= 0) {
+      return res.status(400).json({ error: 'userFid query param is required' });
+    }
+
+    const result = await processMentionSaves({
+      userFid,
+      pageSize: 100,
+      maxPages: 5
+    });
+
+    res.json({ success: true, ...result });
+  } catch (error) {
+    console.error('User mention processing error:', error);
     res.status(500).json({ error: error.message });
   }
 });
@@ -759,6 +943,34 @@ app.get('/api/user-info/:fid', async (req, res) => {
   } catch (error) {
     console.error('User info error:', error);
     res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/user-avatar', async (req, res) => {
+  try {
+    const avatarUrl = typeof req.query.url === 'string' ? req.query.url : null;
+
+    if (!avatarUrl || !/^https?:\/\//i.test(avatarUrl)) {
+      return res.sendFile(path.join(__dirname, 'public', 'icon.svg'));
+    }
+
+    const avatarResponse = await axios.get(avatarUrl, {
+      responseType: 'arraybuffer',
+      timeout: 10000,
+      maxRedirects: 5,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36',
+        'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
+        'Referer': 'https://farmark.vercel.app/'
+      }
+    });
+
+    res.setHeader('Content-Type', avatarResponse.headers['content-type'] || 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
+    res.send(Buffer.from(avatarResponse.data));
+  } catch (error) {
+    console.warn('Avatar proxy failed:', error.message);
+    res.sendFile(path.join(__dirname, 'public', 'icon.svg'));
   }
 });
 
@@ -1450,6 +1662,7 @@ app.get('/api/nft/check-pro/:fid', async (req, res) => {
       
       if (onChainStatus.isPro) {
         console.log(`✅ Found on-chain Pro status for FID ${fid}. Syncing database...`);
+        const recoveredTxHash = onChainStatus.txHash || `onchain-recovery-token-${onChainStatus.tokenId}`;
         
         // Update user's Pro status
         await sql`
@@ -1465,7 +1678,7 @@ app.get('/api/nft/check-pro/:fid', async (req, res) => {
           VALUES (
             ${fid},
             ${onChainStatus.tokenId},
-            ${onChainStatus.txHash},
+            ${recoveredTxHash},
             ${onChainStatus.minter},
             NOW()
           )
@@ -1812,18 +2025,36 @@ app.post('/api/pro/summarize-bookmarks', requirePro, async (req, res) => {
     const { fid, period = 'week' } = req.body;
 
     // Get user's recent bookmarks
-    let timeFilter = 'NOW() - INTERVAL \'7 days\'';
-    if (period === 'day') timeFilter = 'NOW() - INTERVAL \'1 day\'';
-    if (period === 'month') timeFilter = 'NOW() - INTERVAL \'30 days\'';
+    let bookmarks;
 
-    const bookmarks = await sql`
-      SELECT cast_text, cast_hash, author_username, saved_at, tags
-      FROM bookmarks
-      WHERE user_fid = ${fid}
-      AND saved_at >= ${sql.unsafe(timeFilter)}
-      ORDER BY saved_at DESC
-      LIMIT 50
-    `;
+    if (period === 'day') {
+      bookmarks = await sql`
+        SELECT cast_text, cast_hash, author_username, saved_at, tags
+        FROM bookmarks
+        WHERE user_fid = ${fid}
+        AND saved_at >= NOW() - INTERVAL '1 day'
+        ORDER BY saved_at DESC
+        LIMIT 50
+      `;
+    } else if (period === 'month') {
+      bookmarks = await sql`
+        SELECT cast_text, cast_hash, author_username, saved_at, tags
+        FROM bookmarks
+        WHERE user_fid = ${fid}
+        AND saved_at >= NOW() - INTERVAL '30 days'
+        ORDER BY saved_at DESC
+        LIMIT 50
+      `;
+    } else {
+      bookmarks = await sql`
+        SELECT cast_text, cast_hash, author_username, saved_at, tags
+        FROM bookmarks
+        WHERE user_fid = ${fid}
+        AND saved_at >= NOW() - INTERVAL '7 days'
+        ORDER BY saved_at DESC
+        LIMIT 50
+      `;
+    }
 
     if (bookmarks.rows.length === 0) {
       return res.json({

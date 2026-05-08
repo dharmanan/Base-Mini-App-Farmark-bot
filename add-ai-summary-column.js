@@ -1,4 +1,5 @@
-const { sql } = require('@vercel/postgres');
+
+const { sql } = require('./postgres');
 
 async function addAiSummaryColumn() {
   try {

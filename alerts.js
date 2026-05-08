@@ -3,7 +3,7 @@
  * Sends notifications when thresholds are exceeded
  */
 
-const { sql } = require('@vercel/postgres');
+const { sql } = require('./postgres');
 const { sendDirectMessage, publishCast } = require('./neynar');
 
 class AlertSystem {

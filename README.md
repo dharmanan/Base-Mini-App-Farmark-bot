@@ -1,132 +1,116 @@
-# Farmark Bot - Farcaster Bookmark Assistant 🤖
+# Farmark
 
-Farmark is a comprehensive Farcaster bot and web application that allows users to save, organize, and manage their favorite casts. It features a "Pro" membership system built on the Base blockchain, unlocking advanced AI features and data export capabilities.
+Farmark is a Farcaster mini app and backend for saving casts, browsing a personal library, and unlocking Pro features with an NFT on Base.
 
-## 🌟 Features
+## Product Features
 
 ### Free Features
-- **Save Casts:** Reply to any cast with `@farmark save` (or similar keywords) to save it to your library.
-- **Web Library:** View all your saved casts in a beautiful, responsive web interface.
-- **Search & Filter:** Search through your saved casts by text or filter by tags.
-- **Farcaster Frame:** Save casts directly via a Farcaster Frame interface.
 
-### 👑 Pro Features (NFT Gated)
-Users who mint the **Pro Access NFT** on Base Mainnet unlock:
-- **AI Summaries:** Automatically generate concise summaries of saved casts using advanced LLMs (Groq/Llama 3, DeepSeek).
-- **Translation:** Translate casts to Turkish (and potentially other languages) with a single click.
-- **Data Export:** Export your entire bookmark library to JSON or CSV formats.
-- **Priority Support:** (Planned)
+- Save casts from Farcaster into a personal library.
+- Browse bookmarks on the web UI.
+- Search and filter saved casts.
+- Use the Farcaster mini app and frame-based entry flow.
 
-## 🏗 Architecture
+### Pro Features
 
-- **Backend:** Node.js with Express.js
-- **Database:** PostgreSQL (via Vercel Postgres / NeonDB)
-- **Blockchain:** Base Mainnet (ERC721 Smart Contract)
-- **AI Integration:** Groq (Llama 3), DeepSeek, Google Gemini
-- **Hosting:** Vercel
-- **Farcaster Integration:** Neynar API, Alchemy Webhooks
+- NFT-based Pro access on Base Mainnet.
+- Pro membership is minted from the live `ProAccessNFT` contract.
+- AI summary tools for saved content.
+- Advanced analytics dashboard.
+- Export bookmarks in JSON or CSV.
+- Pro mint page and on-chain verification flow.
 
-## 📜 Smart Contract
+## What Runs in Production
 
-The Pro Access membership is managed by an ERC721 smart contract deployed on **Base Mainnet**.
+- `index.js` is the only backend entrypoint.
+- `public/` contains the static pages served by Express.
+- `db.js`, `neynar.js`, `ai.js`, `nft.js`, `pro-middleware.js`, `cache.js`, `alerts.js`, and `fid-mapper.js` support the running app.
+- `pro-access-nft-contract/` is only for contract deployment and maintenance.
+- `miniapp/` is a separate Expo app and is not part of the Vercel backend deploy.
 
-- **Contract Name:** `ProAccessNFT`
-- **Address:** `0x08944d1bdA93dA6157784ca40A7F45DAe832Dc5b`
-- **Network:** Base Mainnet (Chain ID: 8453)
-- **Mint Price:** 0.0005 ETH
+## Required Environment Variables
 
-## 🛠 Setup & Installation
-
-### Prerequisites
-- Node.js (v18+)
-- PostgreSQL Database
-- Neynar API Key
-- Wallet Private Key (for contract deployment only)
-
-### 1. Clone the Repository
-```bash
-git clone https://github.com/yourusername/farmark-bot.git
-cd farmark-bot
-```
-
-### 2. Install Dependencies
-```bash
-npm install
-```
-
-### 3. Environment Variables
-Create a `.env` file in the root directory with the following variables:
+Copy from `.env.example` and fill the real values.
 
 ```env
-# Server
-PORT=3000
-ADMIN_KEY=your_admin_secret_key
-
-# Database (Vercel Postgres)
+# Database
 POSTGRES_URL=postgres://...
-POSTGRES_PRISMA_URL=postgres://...
-POSTGRES_URL_NON_POOLING=postgres://...
-POSTGRES_USER=...
-POSTGRES_HOST=...
-POSTGRES_PASSWORD=...
-POSTGRES_DATABASE=...
 
-# Farcaster / Neynar
-NEYNAR_API_KEY=your_neynar_api_key
-SIGNER_UUID=your_neynar_signer_uuid
+# Farcaster / Admin
+NEYNAR_API_KEY=...
+ADMIN_KEY=...
 
-# AI Providers
-GROQ_API_KEY=your_groq_api_key
-DEEPSEEK_API_KEY=your_deepseek_api_key
-GEMINI_API_KEY=your_gemini_api_key
+# AI providers (fill at least one)
+GROQ_API_KEY=...
+DEEPSEEK_API_KEY=
+GEMINI_API_KEY=
 
-# Blockchain (Base Mainnet)
-# Note: PRIVATE_KEY is only needed for deployment scripts, not for the running app
+# Pro / NFT (optional)
 PRO_NFT_CONTRACT_ADDRESS=0x08944d1bdA93dA6157784ca40A7F45DAe832Dc5b
-BASESCAN_API_KEY=your_basescan_api_key
-ALCHEMY_API_KEY=your_alchemy_api_key
+BASE_MAINNET_RPC_URL=https://mainnet.base.org
+
+# Local / debug
+DEBUG=false
+PORT=3000
 ```
 
-### 4. Run Locally
+Important: `POSTGRES_URL` must be a real Neon/Vercel Postgres connection string. The app now accepts either direct or pooled Neon URLs locally, but pooled is still the better choice for deployment.
+
+## Local Run
+
 ```bash
+npm install
 npm run dev
 ```
 
-## 🚀 Deployment
-
-### Web Application (Vercel)
-The application is optimized for Vercel.
+Useful local checks:
 
 ```bash
-vercel --prod
+curl http://127.0.0.1:3000/health
+curl -I http://127.0.0.1:3000/pro
+curl -I http://127.0.0.1:3000/pro-wagmi
 ```
 
-### Smart Contract (Hardhat)
-To deploy or update the smart contract:
+If the database is missing or misconfigured, the server still starts in fallback mode, but DB-backed features will not work.
 
-1. Navigate to the contract folder:
-   ```bash
-   cd pro-access-nft-contract
-   ```
-2. Configure `hardhat.config.js` and `.env` with your deployer key.
-3. Deploy to Base Mainnet:
-   ```bash
-   npx hardhat run scripts/deploy.js --network base
-   ```
-4. Verify on Basescan:
-   ```bash
-   npx hardhat verify --network base <CONTRACT_ADDRESS>
-   ```
+## Vercel Deploy
 
-## 🔗 API Endpoints
+1. Create or link the Vercel project.
+2. Add the required environment variables in Vercel.
+3. Set `POSTGRES_URL` to the pooled Neon connection string.
+4. Deploy with:
 
-- `POST /api/webhooks/mentions`: Receives cast mentions from Alchemy/Neynar.
-- `GET /api/get-bookmarks`: Retrieves user bookmarks.
-- `POST /api/pro-command`: Handles AI summary and translation requests (Pro only).
-- `GET /api/nft/check-pro/:fid`: Checks if a user holds the Pro NFT.
-- `POST /api/nft/verify-mint`: Verifies a new mint transaction on the backend.
+```bash
+npx vercel --prod
+```
 
-## 📄 License
+The app serves Farcaster metadata from:
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+```text
+/.well-known/farcaster.json
+```
+
+If you want to preserve the existing Farcaster association, redeploy on the same domain: `farmark.vercel.app`.
+
+## Main Routes
+
+- `/` - main mini app page
+- `/library` - saved casts
+- `/analytics` - analytics dashboard
+- `/save-cast` - manual save page
+- `/pro` - current Pro landing page
+- `/pro-wagmi` - alternate NFT mint page
+- `/.well-known/farcaster.json` - Farcaster manifest
+- `/health` - health check
+
+## Smart Contract
+
+- Contract: `ProAccessNFT`
+- Network: Base Mainnet
+- Address: `0x08944d1bdA93dA6157784ca40A7F45DAe832Dc5b`
+- Current mint price: `0.0005 ETH`
+
+## License
+
+MIT. See [LICENSE](LICENSE).
 
